@@ -482,14 +482,24 @@
         </div>
 
         <div class="card p-4 md:p-5 lg:col-span-3 flex flex-col">
-          <div class="flex items-center justify-between gap-2 mb-3">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
             <h2 class="text-[15px] font-bold text-slate-900">거래 내역 <span class="text-slate-400 font-semibold text-xs ml-1" id="tx-count-label">0건</span></h2>
-            <div class="flex items-center bg-slate-100 p-0.5 rounded-xl text-xs font-semibold">
-              <button data-filter="all" class="tx-filter-btn px-2.5 py-1.5 rounded-lg bg-white text-slate-900 shadow-sm">전체</button>
-              <button data-filter="income" class="tx-filter-btn px-2.5 py-1.5 rounded-lg text-slate-500">수입</button>
-              <button data-filter="expense" class="tx-filter-btn px-2.5 py-1.5 rounded-lg text-slate-500">소비</button>
-              <button data-filter="transfer" class="tx-filter-btn px-2.5 py-1.5 rounded-lg text-slate-500">적립</button>
+            <div class="flex items-center bg-slate-100 p-0.5 rounded-xl text-xs font-semibold overflow-x-auto no-scrollbar">
+              <button data-filter="all" class="tx-filter-btn px-2.5 py-1.5 rounded-lg bg-white text-slate-900 shadow-sm whitespace-nowrap">전체</button>
+              <button data-filter="income" class="tx-filter-btn px-2.5 py-1.5 rounded-lg text-slate-500 whitespace-nowrap">수입</button>
+              <button data-filter="expense" class="tx-filter-btn px-2.5 py-1.5 rounded-lg text-slate-500 whitespace-nowrap">소비</button>
+              <button data-filter="transfer" class="tx-filter-btn px-2.5 py-1.5 rounded-lg text-slate-500 whitespace-nowrap">적립</button>
+              <button data-filter="fixed" class="tx-filter-btn px-2.5 py-1.5 rounded-lg text-slate-500 whitespace-nowrap">고정</button>
             </div>
+          </div>
+
+          <div id="fixed-compare-bar" class="hidden mb-3 rounded-2xl bg-indigo-50/70 border border-indigo-100 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-slate-700">
+              <span>기준 합계 <strong id="fixed-cmp-base" class="tabular text-slate-900">0원</strong></span>
+              <span>실제 반영 <strong id="fixed-cmp-actual" class="tabular text-indigo-700">0원</strong></span>
+              <span id="fixed-cmp-diff" class="font-bold tabular">차이 0원</span>
+            </div>
+            <span class="text-[11px] text-indigo-600 font-semibold">금액을 눌러 실제 지출액 수정</span>
           </div>
 
           <div id="tx-list" class="divide-y divide-slate-100 flex-1 overflow-y-auto max-h-[540px]"></div>
@@ -724,7 +734,7 @@ service cloud.firestore {
         <div class="flex flex-wrap items-start justify-between gap-3 mb-4">
           <div>
             <h2 class="text-[16px] font-bold text-slate-900">고정지출 항목 관리</h2>
-            <p class="text-xs text-slate-500 mt-0.5">적금·청약·보험·주식·ISA 등 기초 자산 카테고리를 입력·선택하면 매월 해당 자산이 자동 증가합니다.</p>
+            <p class="text-xs text-slate-500 mt-0.5">적금·청약·보험·주식·ISA 등을 연동하면 매월 자동 증가하며, 월별 가계부에 반영한 뒤 각 항목의 실제 지출액만 개별 수정할 수 있습니다.</p>
           </div>
           <div class="flex flex-wrap gap-3 text-right">
             <div>
@@ -859,6 +869,70 @@ service cloud.firestore {
     </div>
   </div>
 
+  <!-- Transaction Edit Modal -->
+  <div id="tx-edit-modal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="tx-edit-modal-title">
+    <div class="bg-white rounded-3xl shadow-xl max-w-md w-full p-5 space-y-4">
+      <div class="flex items-start justify-between gap-2">
+        <div class="min-w-0">
+          <div class="flex flex-wrap items-center gap-1.5">
+            <h3 id="tx-edit-modal-title" class="text-[17px] font-extrabold text-slate-900">거래 내역 수정</h3>
+            <span id="tx-edit-fixed-badge" class="hidden text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-700">고정지출 반영</span>
+            <span id="tx-edit-type-badge" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-50 text-rose-600">지출</span>
+          </div>
+          <p id="tx-edit-subtitle" class="text-xs text-slate-500 mt-1">해당 월 거래 내역만 수정되며 고정지출 기준값은 유지됩니다.</p>
+        </div>
+        <button id="tx-edit-close-btn" type="button" class="text-slate-400 hover:text-slate-700 p-1 rounded-lg transition shrink-0" aria-label="닫기">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M18 6L6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <div id="tx-edit-fixed-box" class="hidden bg-indigo-50/70 border border-indigo-100 rounded-2xl px-3.5 py-2.5 space-y-1.5">
+        <div class="flex items-center justify-between gap-2 text-xs">
+          <span class="font-semibold text-indigo-800" id="tx-edit-base-label">고정지출 기준 금액</span>
+          <div class="flex items-center gap-2">
+            <strong id="tx-edit-base-amt" class="tabular text-slate-900">0원</strong>
+            <button id="tx-edit-restore-base-btn" type="button" class="hidden text-[11px] font-bold px-2 py-0.5 rounded-lg bg-white border border-indigo-200 text-indigo-700 hover:bg-indigo-100 transition">기준액 복원</button>
+          </div>
+        </div>
+        <p id="tx-edit-diff-preview" class="text-[11px] font-semibold tabular text-indigo-600">기준 금액과 동일</p>
+      </div>
+
+      <form id="tx-edit-form" class="space-y-3">
+        <div>
+          <label for="tx-edit-amount" class="block text-xs font-semibold text-slate-600 mb-1">실제 금액 (원)</label>
+          <input id="tx-edit-amount" type="number" inputmode="numeric" min="0" step="1" required placeholder="예: 650000" class="w-full px-3.5 py-3 rounded-xl border border-slate-200 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 outline-none text-[16px] font-extrabold tabular" />
+          <p id="tx-edit-amount-hint" class="hidden text-[11px] text-slate-500 mt-1">이번 달 면제·미지출 시 0원으로 저장할 수 있습니다. (1원 단위 입력 가능)</p>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2.5">
+          <div>
+            <label for="tx-edit-category" class="block text-xs font-semibold text-slate-600 mb-1">카테고리</label>
+            <select id="tx-edit-category" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 bg-white focus:border-blue-500 outline-none text-sm font-medium"></select>
+          </div>
+          <div>
+            <label for="tx-edit-day" class="block text-xs font-semibold text-slate-600 mb-1">일자</label>
+            <input id="tx-edit-day" type="number" inputmode="numeric" min="1" max="31" required class="w-full px-3 py-2.5 rounded-xl border border-slate-200 focus:border-blue-500 outline-none text-sm font-medium tabular" />
+          </div>
+        </div>
+        <p id="tx-edit-asset-link-hint" class="hidden text-[11px] font-semibold text-blue-600 bg-blue-50 rounded-xl px-3 py-2"></p>
+
+        <div>
+          <label for="tx-edit-memo" class="block text-xs font-semibold text-slate-600 mb-1">내용 / 메모</label>
+          <input id="tx-edit-memo" type="text" maxlength="40" placeholder="내용을 입력하세요" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:border-blue-500 outline-none text-sm" />
+        </div>
+
+        <div class="flex items-center gap-2 pt-1">
+          <button id="tx-edit-cancel-btn" type="button" class="px-4 py-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-bold transition">취소</button>
+          <button id="tx-edit-submit-btn" type="submit" class="flex-1 py-3 rounded-xl bg-blue-600 hover:bg-blue-700 active:scale-[0.99] text-white text-sm font-bold shadow-sm transition">실제 금액 저장</button>
+        </div>
+
+        <div class="flex justify-end pt-0.5">
+          <button id="tx-edit-delete-btn" type="button" class="text-[11px] font-semibold text-rose-500 hover:underline">이 내역 삭제</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- Toast Container -->
   <div id="toast-container" aria-live="polite"></div>
 
@@ -987,6 +1061,7 @@ service cloud.firestore {
     let baseChart = null;
     let ledgerChart = null;
     let deferredInstallPrompt = null;
+    let editingTxContext = null; // { year, month, id, type, hasFixedRef, fixedBaseAmount, isDeletedTemplate }
 
     // Firebase Sync Runtime State
     let fbApp = null;
@@ -1182,6 +1257,35 @@ service cloud.firestore {
         if (fxByName) return resolveLinkedAssetForFixed(fxByName);
       }
       return null;
+    }
+
+    function resolveFixedInfoForTx(tx) {
+      if (!tx || tx.type !== 'expense') return null;
+      let fx = null;
+      if (tx.fromFixedId) {
+        fx = state.fixedExpenses.find((f) => f.id === tx.fromFixedId) || null;
+      } else if (tx.fromFixedId === undefined && tx.memo) {
+        fx = state.fixedExpenses.find((f) => f.name === tx.memo) || null;
+      }
+      if (!fx && tx.fixedBaseAmount === undefined && !tx.fromFixedId) return null;
+      const baseAmount = fx
+        ? Math.round(Number(fx.amount) || 0)
+        : (tx.fixedBaseAmount !== undefined ? Math.round(Number(tx.fixedBaseAmount) || 0) : null);
+      if (baseAmount === null) return null;
+      return {
+        id: fx ? fx.id : (tx.fromFixedId || null),
+        name: fx ? fx.name : (tx.memo || tx.category),
+        baseAmount,
+        fx,
+        isDeletedTemplate: !fx
+      };
+    }
+
+    function getUnappliedFixedExpenses(txs) {
+      const list = Array.isArray(txs) ? txs : [];
+      return state.fixedExpenses.filter((fx) =>
+        !list.some((t) => t.type === 'expense' && (t.fromFixedId === fx.id || t.memo === fx.name))
+      );
     }
 
     function getFixedExpenseBreakdown() {
@@ -1597,7 +1701,10 @@ window.FIREBASE_CONFIG = ${JSON.stringify(fbConfigObj, null, 2)};
         (activeEl.tagName === 'INPUT' || activeEl.tagName === 'TEXTAREA') &&
         document.getElementById('view-settings').contains(activeEl);
 
-      if (!editingSettingsInput) {
+      const editModalEl = document.getElementById('tx-edit-modal');
+      const editingTxModal = editModalEl && !editModalEl.classList.contains('hidden');
+
+      if (!editingSettingsInput && !editingTxModal) {
         renderAll();
       } else {
         renderSyncCard();
@@ -1857,6 +1964,7 @@ window.FIREBASE_CONFIG = ${JSON.stringify(fbConfigObj, null, 2)};
 
     // ==================== TAB NAVIGATION ====================
     function switchTab(tab, scrollToId) {
+      if (editingTxContext) closeTxEditModal();
       activeTab = tab;
       document.getElementById('view-dashboard').classList.toggle('hidden', tab !== 'dashboard');
       document.getElementById('view-ledger').classList.toggle('hidden', tab !== 'ledger');
@@ -2255,12 +2363,28 @@ window.FIREBASE_CONFIG = ${JSON.stringify(fbConfigObj, null, 2)};
         dayInput.value = String(Math.min(today.getDate(), 28));
       }
 
+      const unappliedFixed = getUnappliedFixedExpenses(txs);
+      const applyFixedBtn = document.getElementById('apply-fixed-btn');
+      if (applyFixedBtn) {
+        if (!state.fixedExpenses.length) {
+          applyFixedBtn.innerHTML = '+ 고정지출·적립 일괄 추가';
+          applyFixedBtn.className = 'text-xs font-semibold px-3 py-2 rounded-xl bg-slate-100 text-slate-500 hover:bg-slate-200 active:scale-95 transition';
+        } else if (unappliedFixed.length > 0) {
+          applyFixedBtn.innerHTML = `+ 고정지출·적립 일괄 추가 <span class="ml-1 inline-flex items-center px-1.5 py-0.5 rounded-full bg-blue-600 text-white text-[10px] font-bold tabular">${unappliedFixed.length}</span>`;
+          applyFixedBtn.className = 'text-xs font-semibold px-3 py-2 rounded-xl bg-blue-50 text-blue-700 hover:bg-blue-100 active:scale-95 transition';
+        } else {
+          applyFixedBtn.innerHTML = '✓ 고정지출 모두 반영됨';
+          applyFixedBtn.className = 'text-xs font-semibold px-3 py-2 rounded-xl bg-emerald-50 text-emerald-700 hover:bg-emerald-100 active:scale-95 transition';
+        }
+      }
+
       syncTxCategoryOptions();
 
       const filtered = txs
         .filter((tx) => {
           if (currentTxFilter === 'all') return true;
           if (currentTxFilter === 'income') return tx.type === 'income';
+          if (currentTxFilter === 'fixed') return !!resolveFixedInfoForTx(tx);
           const linked = tx.type === 'expense' ? resolveLinkedAssetForTx(tx) : null;
           if (currentTxFilter === 'transfer') return tx.type === 'expense' && !!linked;
           return tx.type === 'expense' && !linked;
@@ -2269,52 +2393,117 @@ window.FIREBASE_CONFIG = ${JSON.stringify(fbConfigObj, null, 2)};
 
       document.getElementById('tx-count-label').textContent = `${filtered.length}건`;
 
+      const compareBar = document.getElementById('fixed-compare-bar');
+      if (compareBar) {
+        if (currentTxFilter === 'fixed' && filtered.length > 0) {
+          let baseSum = 0;
+          let actualSum = 0;
+          for (const tx of filtered) {
+            const fxInfo = resolveFixedInfoForTx(tx);
+            if (fxInfo) baseSum += fxInfo.baseAmount;
+            actualSum += Math.round(Number(tx.amount) || 0);
+          }
+          const diffSum = actualSum - baseSum;
+          document.getElementById('fixed-cmp-base').textContent = formatWon(baseSum);
+          document.getElementById('fixed-cmp-actual').textContent = formatWon(actualSum);
+          const diffEl = document.getElementById('fixed-cmp-diff');
+          if (diffSum === 0) {
+            diffEl.textContent = '기준과 동일';
+            diffEl.className = 'font-bold tabular text-slate-500';
+          } else {
+            diffEl.textContent = `차이 ${formatSignedWon(diffSum)}`;
+            diffEl.className = `font-bold tabular ${diffSum > 0 ? 'text-rose-600' : 'text-emerald-600'}`;
+          }
+          compareBar.classList.remove('hidden');
+        } else {
+          compareBar.classList.add('hidden');
+        }
+      }
+
       const listEl = document.getElementById('tx-list');
       if (filtered.length === 0) {
+        const emptyHint = currentTxFilter === 'fixed' && state.fixedExpenses.length > 0
+          ? "상단 '+ 고정지출·적립 일괄 추가' 버튼으로 반영한 뒤 금액을 눌러 실제 지출액으로 수정하세요."
+          : "왼쪽 입력 폼이나 상단 '예상 봉급 / 고정지출 추가' 버튼을 눌러보세요.";
         listEl.innerHTML = `
           <div class="py-12 text-center">
             <p class="text-sm font-semibold text-slate-400">표시할 거래 내역이 없습니다.</p>
-            <p class="text-xs text-slate-400 mt-1">왼쪽 입력 폼이나 상단 '예상 봉급 / 고정지출 추가' 버튼을 눌러보세요.</p>
+            <p class="text-xs text-slate-400 mt-1">${emptyHint}</p>
           </div>
         `;
       } else {
         listEl.innerHTML = filtered.map((tx) => {
           const isInc = tx.type === 'income';
           const linked = !isInc ? resolveLinkedAssetForTx(tx) : null;
+          const fixedInfo = !isInc ? resolveFixedInfoForTx(tx) : null;
+          const actualAmt = Math.round(Number(tx.amount) || 0);
+          const fixedDiff = fixedInfo ? actualAmt - fixedInfo.baseAmount : 0;
+          const isFixedModified = !!fixedInfo && fixedDiff !== 0;
+
           const badgeCls = isInc
             ? 'bg-emerald-50 text-emerald-600'
             : linked ? 'bg-blue-50 text-blue-600' : 'bg-rose-50 text-rose-600';
-          const amtCls = isInc
-            ? 'text-emerald-600'
-            : linked ? 'text-blue-600' : 'text-rose-600';
+          const amtCls = actualAmt === 0
+            ? 'text-slate-400'
+            : isInc
+              ? 'text-emerald-600'
+              : linked ? 'text-blue-600' : 'text-rose-600';
           const subLabel = isInc
             ? `${escapeHtml(tx.category)} · 수입`
             : linked ? `${escapeHtml(linked.name)} 자산적립` : `${escapeHtml(tx.category)} · 소비지출`;
+
+          let diffNoteHtml = '';
+          if (isFixedModified) {
+            if (actualAmt === 0) {
+              diffNoteHtml = `<p class="text-[11px] font-semibold tabular text-slate-500 mt-0.5">기준 ${formatWon(fixedInfo.baseAmount)} · 이번 달 면제/미지출</p>`;
+            } else if (linked) {
+              diffNoteHtml = `<p class="text-[11px] font-semibold tabular ${fixedDiff > 0 ? 'text-blue-600' : 'text-amber-600'} mt-0.5">기준 ${formatWon(fixedInfo.baseAmount)} · ${fixedDiff > 0 ? '+' + formatWon(fixedDiff) + ' 추가적립' : formatWon(fixedDiff) + ' 감액'}</p>`;
+            } else {
+              diffNoteHtml = `<p class="text-[11px] font-semibold tabular ${fixedDiff > 0 ? 'text-rose-500' : 'text-emerald-600'} mt-0.5">기준 ${formatWon(fixedInfo.baseAmount)} · ${fixedDiff > 0 ? '+' + formatWon(fixedDiff) + ' 초과' : formatWon(fixedDiff) + ' 절약'}</p>`;
+            }
+          }
+
+          const amtDisplay = actualAmt === 0
+            ? '0원'
+            : `${isInc ? '+' : (linked ? '→ ' : '-')}${formatWon(actualAmt)}`;
+
           return `
-            <div class="py-3 flex items-center justify-between gap-3">
-              <div class="flex items-center gap-3 min-w-0">
-                <div class="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 text-[11px] font-extrabold ${badgeCls}">
+            <div class="py-3 flex items-center justify-between gap-2 sm:gap-3">
+              <div class="flex items-center gap-2.5 sm:gap-3 min-w-0">
+                <div class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center shrink-0 text-[11px] font-extrabold ${badgeCls}">
                   ${Number(tx.day) || 1}일
                 </div>
                 <div class="min-w-0">
-                  <div class="flex items-center gap-1.5 min-w-0">
-                    <p class="text-[14px] font-bold text-slate-900 truncate">${escapeHtml(tx.memo || tx.category)}</p>
+                  <div class="flex flex-wrap items-center gap-1 min-w-0">
+                    <p class="text-[14px] font-bold text-slate-900 truncate max-w-full">${escapeHtml(tx.memo || tx.category)}</p>
+                    ${fixedInfo ? `<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-600 shrink-0">고정</span>` : ''}
+                    ${isFixedModified ? `<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-100 text-amber-700 shrink-0">수정됨</span>` : ''}
                     ${linked ? `<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-blue-100 text-blue-700 shrink-0">${escapeHtml(linked.name)}↑</span>` : ''}
                   </div>
                   <p class="text-[11px] font-medium text-slate-500">${subLabel}</p>
+                  ${diffNoteHtml}
                 </div>
               </div>
-              <div class="flex items-center gap-2 shrink-0">
-                <span class="text-[14px] font-extrabold tabular ${amtCls}">
-                  ${isInc ? '+' : (linked ? '→ ' : '-')}${formatWon(tx.amount)}
-                </span>
-                <button data-del-tx="${tx.id}" class="p-1.5 text-slate-300 hover:text-rose-500 rounded-lg transition" aria-label="내역 삭제">
+              <div class="flex items-center gap-1 shrink-0">
+                <button type="button" data-edit-tx="${tx.id}" title="눌러서 실제 금액 수정" class="text-[13px] sm:text-[14px] font-extrabold tabular ${amtCls} hover:bg-slate-100 active:scale-[0.98] px-1.5 py-1 rounded-lg transition underline decoration-dotted decoration-slate-300 underline-offset-4 whitespace-nowrap">
+                  ${amtDisplay}
+                </button>
+                <button type="button" data-edit-tx="${tx.id}" class="p-1.5 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition" aria-label="내역 수정" title="수정">
+                  <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+                </button>
+                <button type="button" data-del-tx="${tx.id}" class="p-1.5 text-slate-300 hover:text-rose-500 hover:bg-rose-50 rounded-lg transition" aria-label="내역 삭제" title="삭제">
                   <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M18 6L6 18M6 6l12 12"/></svg>
                 </button>
               </div>
             </div>
           `;
         }).join('');
+
+        listEl.querySelectorAll('[data-edit-tx]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            openTxEditModal(state.currentYear, m, btn.dataset.editTx);
+          });
+        });
 
         listEl.querySelectorAll('button[data-del-tx]').forEach((btn) => {
           btn.addEventListener('click', () => {
@@ -2366,6 +2555,155 @@ window.FIREBASE_CONFIG = ${JSON.stringify(fbConfigObj, null, 2)};
       updateTxAssetLinkHint();
     }
 
+    function updateTxEditModalHints() {
+      if (!editingTxContext) return;
+      const catSel = document.getElementById('tx-edit-category');
+      const linkHint = document.getElementById('tx-edit-asset-link-hint');
+      const typeBadge = document.getElementById('tx-edit-type-badge');
+      const isAssetNow = editingTxContext.type === 'expense' && catSel.value.startsWith('asset:');
+
+      if (editingTxContext.type === 'income') {
+        typeBadge.textContent = '수입';
+        typeBadge.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-600';
+        linkHint.classList.add('hidden');
+      } else if (isAssetNow) {
+        const asset = state.baseAssets.find((a) => a.id === catSel.value.slice(6));
+        typeBadge.textContent = '자산적립';
+        typeBadge.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-50 text-blue-600';
+        if (asset) {
+          linkHint.textContent = `'${asset.name}' 기초 자산이 실제 금액만큼 증가하고 현금에서 차감됩니다.`;
+          linkHint.classList.remove('hidden');
+        } else {
+          linkHint.classList.add('hidden');
+        }
+      } else {
+        typeBadge.textContent = '소비지출';
+        typeBadge.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-50 text-rose-600';
+        linkHint.classList.add('hidden');
+      }
+
+      if (!editingTxContext.hasFixedRef) return;
+      const rawVal = document.getElementById('tx-edit-amount').value.trim();
+      const numVal = rawVal === '' ? NaN : Number(rawVal);
+      const baseAmt = editingTxContext.fixedBaseAmount;
+      const diffEl = document.getElementById('tx-edit-diff-preview');
+      const restoreBtn = document.getElementById('tx-edit-restore-base-btn');
+
+      if (!Number.isFinite(numVal) || numVal < 0) {
+        diffEl.textContent = '올바른 금액을 입력해 주세요.';
+        diffEl.className = 'text-[11px] font-semibold tabular text-rose-600';
+        restoreBtn.classList.remove('hidden');
+        return;
+      }
+
+      const rounded = Math.round(numVal);
+      const diff = rounded - baseAmt;
+      if (diff === 0) {
+        diffEl.textContent = '고정지출 기준 금액과 동일';
+        diffEl.className = 'text-[11px] font-semibold tabular text-indigo-600';
+        restoreBtn.classList.add('hidden');
+      } else {
+        restoreBtn.classList.remove('hidden');
+        if (rounded === 0) {
+          diffEl.textContent = `기준 대비 -${formatWon(baseAmt)} (이번 달 면제/미지출)`;
+          diffEl.className = 'text-[11px] font-semibold tabular text-slate-600';
+        } else if (isAssetNow) {
+          diffEl.textContent = diff > 0
+            ? `기준 대비 +${formatWon(diff)} 추가 적립`
+            : `기준 대비 ${formatWon(diff)} 감액 적립`;
+          diffEl.className = `text-[11px] font-semibold tabular ${diff > 0 ? 'text-blue-600' : 'text-amber-600'}`;
+        } else {
+          diffEl.textContent = diff > 0
+            ? `기준 대비 +${formatWon(diff)} 초과 지출`
+            : `기준 대비 ${formatWon(diff)} 절약`;
+          diffEl.className = `text-[11px] font-semibold tabular ${diff > 0 ? 'text-rose-600' : 'text-emerald-600'}`;
+        }
+      }
+    }
+
+    function openTxEditModal(year, month, txId) {
+      const yd = ensureYear(year);
+      const list = Array.isArray(yd.transactions[month]) ? yd.transactions[month] : [];
+      const tx = list.find((t) => t.id === txId);
+      if (!tx) return;
+
+      const fixedInfo = tx.type === 'expense' ? resolveFixedInfoForTx(tx) : null;
+      const linked = tx.type === 'expense' ? resolveLinkedAssetForTx(tx) : null;
+
+      editingTxContext = {
+        year,
+        month,
+        id: tx.id,
+        type: tx.type,
+        hasFixedRef: !!fixedInfo,
+        fixedBaseAmount: fixedInfo ? fixedInfo.baseAmount : null,
+        isDeletedTemplate: fixedInfo ? fixedInfo.isDeletedTemplate : false
+      };
+
+      const fixedBadge = document.getElementById('tx-edit-fixed-badge');
+      const fixedBox = document.getElementById('tx-edit-fixed-box');
+      const subtitle = document.getElementById('tx-edit-subtitle');
+      const amtHint = document.getElementById('tx-edit-amount-hint');
+      const submitBtn = document.getElementById('tx-edit-submit-btn');
+
+      if (fixedInfo) {
+        fixedBadge.classList.remove('hidden');
+        fixedBox.classList.remove('hidden');
+        amtHint.classList.remove('hidden');
+        document.getElementById('tx-edit-base-label').textContent = fixedInfo.isDeletedTemplate
+          ? '반영 당시 기준 금액'
+          : '고정지출 기준 금액';
+        document.getElementById('tx-edit-base-amt').textContent = formatWon(fixedInfo.baseAmount);
+        subtitle.textContent = `${month}월 실제 지출액만 수정되며 설정의 고정지출 기준값은 바뀌지 않습니다.`;
+        submitBtn.textContent = '실제 금액 저장';
+      } else {
+        fixedBadge.classList.add('hidden');
+        fixedBox.classList.add('hidden');
+        amtHint.classList.add('hidden');
+        subtitle.textContent = `${month}월 거래 내역의 금액·분류·일자·메모를 수정할 수 있습니다.`;
+        submitBtn.textContent = '수정 저장';
+      }
+
+      const catSel = document.getElementById('tx-edit-category');
+      if (tx.type === 'income') {
+        const extra = INCOME_CATEGORIES.includes(tx.category) ? '' : `<option value="${escapeHtml(tx.category)}">${escapeHtml(tx.category)}</option>`;
+        catSel.innerHTML = extra + INCOME_CATEGORIES.map((c) => `<option value="${c}">${c}</option>`).join('');
+        catSel.value = tx.category;
+      } else {
+        const linkable = getLinkableAssets();
+        const extraGeneral = (!linked && !EXPENSE_CATEGORIES.includes(tx.category))
+          ? `<option value="${escapeHtml(tx.category)}">${escapeHtml(tx.category)}</option>`
+          : '';
+        catSel.innerHTML =
+          `<optgroup label="자산 적립 / 이체 (기초 자산↑)">` +
+          linkable.map((a) => `<option value="asset:${a.id}">${escapeHtml(a.name)} (적립)</option>`).join('') +
+          `</optgroup>` +
+          `<optgroup label="일반 소비 지출">` +
+          extraGeneral +
+          EXPENSE_CATEGORIES.map((c) => `<option value="${c}">${c}</option>`).join('') +
+          `</optgroup>`;
+        catSel.value = linked ? `asset:${linked.id}` : tx.category;
+      }
+
+      const amtInput = document.getElementById('tx-edit-amount');
+      amtInput.value = String(Math.round(Number(tx.amount) || 0));
+      document.getElementById('tx-edit-day').value = String(Math.min(31, Math.max(1, Number(tx.day) || 1)));
+      document.getElementById('tx-edit-memo').value = tx.memo || '';
+
+      updateTxEditModalHints();
+      document.getElementById('tx-edit-modal').classList.remove('hidden');
+
+      setTimeout(() => {
+        amtInput.focus();
+        amtInput.select();
+      }, 30);
+    }
+
+    function closeTxEditModal() {
+      editingTxContext = null;
+      document.getElementById('tx-edit-modal').classList.add('hidden');
+    }
+
     function renderLedgerChart(txs) {
       if (typeof Chart === 'undefined') return;
       const canvas = document.getElementById('ledger-expense-chart');
@@ -2379,7 +2717,7 @@ window.FIREBASE_CONFIG = ${JSON.stringify(fbConfigObj, null, 2)};
         if (tx.type !== 'expense' || resolveLinkedAssetForTx(tx)) continue;
         sums[tx.category] = (sums[tx.category] || 0) + (Number(tx.amount) || 0);
       }
-      const entries = Object.entries(sums).sort((a, b) => b[1] - a[1]);
+      const entries = Object.entries(sums).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]);
 
       if (entries.length === 0) {
         emptyEl.classList.remove('hidden');
@@ -3011,8 +3349,8 @@ window.FIREBASE_CONFIG = ${JSON.stringify(fbConfigObj, null, 2)};
         document.querySelectorAll('.tx-filter-btn').forEach((b) => {
           const active = b.dataset.filter === currentTxFilter;
           b.className = active
-            ? 'tx-filter-btn px-2.5 py-1.5 rounded-lg bg-white text-slate-900 shadow-sm'
-            : 'tx-filter-btn px-2.5 py-1.5 rounded-lg text-slate-500';
+            ? 'tx-filter-btn px-2.5 py-1.5 rounded-lg bg-white text-slate-900 shadow-sm whitespace-nowrap'
+            : 'tx-filter-btn px-2.5 py-1.5 rounded-lg text-slate-500 whitespace-nowrap';
         });
         renderLedger();
       });
@@ -3049,7 +3387,8 @@ window.FIREBASE_CONFIG = ${JSON.stringify(fbConfigObj, null, 2)};
         amount: Math.round(amount),
         day,
         memo: memo || finalCategory,
-        linkedAssetId
+        linkedAssetId,
+        fromFixedId: null
       });
       saveState();
 
@@ -3102,26 +3441,120 @@ window.FIREBASE_CONFIG = ${JSON.stringify(fbConfigObj, null, 2)};
         const exists = yd.transactions[m].some((t) => t.type === 'expense' && (t.fromFixedId === fx.id || t.memo === fx.name));
         if (!exists) {
           const linked = resolveLinkedAssetForFixed(fx);
+          const baseAmt = Math.round(Number(fx.amount) || 0);
           yd.transactions[m].push({
             id: createId('tx'),
             type: 'expense',
             category: linked ? linked.name : (fx.category || '기타지출'),
-            amount: Number(fx.amount) || 0,
+            amount: baseAmt,
             day: Number(fx.day) || 25,
             memo: fx.name,
             linkedAssetId: linked ? linked.id : null,
-            fromFixedId: fx.id
+            fromFixedId: fx.id,
+            fixedBaseAmount: baseAmt
           });
           added++;
         }
       }
       if (added === 0) {
-        showToast('모든 고정지출이 이미 이번 달에 반영되어 있습니다.');
+        showToast('모든 고정지출이 이미 이번 달에 반영되어 있습니다. 각 항목을 눌러 실제 금액을 수정할 수 있습니다.');
         return;
       }
       saveState();
       renderLedger();
-      showToast(`고정지출 ${added}건을 일괄 추가했습니다.`);
+      showToast(`고정지출 ${added}건을 반영했습니다. 금액을 눌러 실제 지출액으로 수정해 보세요.`);
+    });
+
+    // Transaction Edit Modal Events
+    document.getElementById('tx-edit-close-btn').addEventListener('click', closeTxEditModal);
+    document.getElementById('tx-edit-cancel-btn').addEventListener('click', closeTxEditModal);
+    document.getElementById('tx-edit-modal').addEventListener('click', (e) => {
+      if (e.target === e.currentTarget) closeTxEditModal();
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && editingTxContext) closeTxEditModal();
+    });
+    document.getElementById('tx-edit-amount').addEventListener('input', updateTxEditModalHints);
+    document.getElementById('tx-edit-category').addEventListener('change', updateTxEditModalHints);
+    document.getElementById('tx-edit-restore-base-btn').addEventListener('click', () => {
+      if (!editingTxContext || editingTxContext.fixedBaseAmount === null) return;
+      document.getElementById('tx-edit-amount').value = String(editingTxContext.fixedBaseAmount);
+      updateTxEditModalHints();
+      document.getElementById('tx-edit-amount').focus();
+    });
+
+    document.getElementById('tx-edit-delete-btn').addEventListener('click', () => {
+      if (!editingTxContext) return;
+      const { year, month, id } = editingTxContext;
+      const yd = ensureYear(year);
+      yd.transactions[month] = (yd.transactions[month] || []).filter((t) => t.id !== id);
+      if (yd.transactions[month].length === 0) delete yd.transactions[month];
+      closeTxEditModal();
+      saveState();
+      renderLedger();
+      showToast('내역을 삭제했습니다.');
+    });
+
+    document.getElementById('tx-edit-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      if (!editingTxContext) return;
+      const { year, month, id, hasFixedRef, fixedBaseAmount } = editingTxContext;
+      const rawAmtStr = document.getElementById('tx-edit-amount').value.trim();
+      const amount = rawAmtStr === '' ? NaN : Number(rawAmtStr);
+
+      if (!Number.isFinite(amount) || amount < 0 || (!hasFixedRef && amount <= 0)) {
+        showToast(hasFixedRef ? '0원 이상의 올바른 금액을 입력해 주세요.' : '올바른 금액을 입력해 주세요.');
+        return;
+      }
+
+      const yd = ensureYear(year);
+      const list = Array.isArray(yd.transactions[month]) ? yd.transactions[month] : [];
+      const tx = list.find((t) => t.id === id);
+      if (!tx) {
+        closeTxEditModal();
+        renderLedger();
+        showToast('해당 내역이 이미 삭제되었습니다.');
+        return;
+      }
+
+      const categoryVal = document.getElementById('tx-edit-category').value;
+      const day = Math.min(31, Math.max(1, Number(document.getElementById('tx-edit-day').value) || 1));
+      const memo = document.getElementById('tx-edit-memo').value.trim();
+
+      let linkedAssetId = null;
+      let finalCategory = categoryVal;
+      if (tx.type === 'expense' && categoryVal.startsWith('asset:')) {
+        const asset = state.baseAssets.find((a) => a.id === categoryVal.slice(6));
+        if (asset) {
+          linkedAssetId = asset.id;
+          finalCategory = asset.name;
+        }
+      }
+
+      tx.amount = Math.round(amount);
+      tx.day = day;
+      tx.category = finalCategory;
+      tx.memo = memo || finalCategory;
+      tx.linkedAssetId = tx.type === 'expense' ? linkedAssetId : undefined;
+      if (tx.type === 'income') delete tx.linkedAssetId;
+      if (hasFixedRef && tx.fixedBaseAmount === undefined && fixedBaseAmount !== null) {
+        tx.fixedBaseAmount = fixedBaseAmount;
+      }
+
+      closeTxEditModal();
+      saveState();
+      renderLedger();
+
+      if (hasFixedRef && fixedBaseAmount !== null) {
+        const diff = tx.amount - fixedBaseAmount;
+        if (diff === 0) {
+          showToast(`${month}월 '${tx.memo}' 금액을 기준액(${formatWon(tx.amount)})으로 저장했습니다.`);
+        } else {
+          showToast(`${month}월 '${tx.memo}' 실제 금액을 ${formatWon(tx.amount)}(${formatSignedWon(diff)})으로 수정했습니다.`);
+        }
+      } else {
+        showToast(`${month}월 '${tx.memo}' 내역을 수정했습니다.`);
+      }
     });
 
     document.getElementById('add-base-asset-form').addEventListener('submit', (e) => {

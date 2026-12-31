@@ -1,4 +1,4 @@
-const CACHE_NAME = 'smart-asset-pwa-v4';
+const CACHE_NAME = 'smart-asset-pwa-v5';
 const APP_SHELL = [
   './',
   './index.html',
