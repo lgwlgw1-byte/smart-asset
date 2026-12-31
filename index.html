@@ -6,7 +6,7 @@
   <title>스마트 자산관리</title>
 
   <!-- PWA Meta Tags -->
-  <meta name="description" content="월별 가계부와 예상 봉급표·고정지출 기반 총 자산 추이 관리 앱" />
+  <meta name="description" content="PC·스마트폰 실시간 자동 동기화를 지원하는 월별 가계부 및 총 자산 관리 앱" />
   <meta name="theme-color" content="#2563EB" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -22,6 +22,13 @@
   <link href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard-dynamic-subset.min.css" rel="stylesheet" />
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+
+  <!-- Firebase Compat SDK (Real-time Sync) -->
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+  <!-- Optional pre-configured Firebase config file -->
+  <script src="./firebase-config.js"></script>
 
   <script>
     tailwind.config = {
@@ -120,20 +127,28 @@
       to { opacity: 1; transform: translateY(0); }
     }
 
+    @keyframes softPulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.45; transform: scale(0.9); }
+    }
+    .sync-pulse {
+      animation: softPulse 1.2s ease-in-out infinite;
+    }
+
     /* Toast */
     #toast-container {
       position: fixed;
       left: 50%;
       transform: translateX(-50%);
       bottom: calc(82px + var(--safe-bottom));
-      z-index: 100;
+      z-index: 120;
       display: flex;
       flex-direction: column;
       gap: 8px;
       align-items: center;
       pointer-events: none;
       width: calc(100% - 32px);
-      max-width: 360px;
+      max-width: 380px;
     }
     @media (min-width: 768px) {
       #toast-container {
@@ -161,16 +176,16 @@
 
   <!-- Sticky Header -->
   <header class="app-header sticky top-0 z-40 bg-white/90 backdrop-blur-md border-b border-slate-200/70">
-    <div class="max-w-6xl mx-auto px-4 md:px-6 pb-3 flex items-center justify-between gap-3">
-      <div class="flex items-center gap-2.5 min-w-0">
-        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-blue-600 to-blue-900 flex items-center justify-center shrink-0 shadow-sm">
-          <svg class="w-5 h-5 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+    <div class="max-w-6xl mx-auto px-3.5 md:px-6 pb-3 flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2 min-w-0">
+        <div class="w-8 h-8 md:w-9 md:h-9 rounded-xl bg-gradient-to-br from-blue-600 to-blue-900 flex items-center justify-center shrink-0 shadow-sm">
+          <svg class="w-4 h-4 md:w-5 md:h-5 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M3 17l6-6 4 4 8-8"></path>
             <path d="M17 7h4v4"></path>
           </svg>
         </div>
         <div class="min-w-0">
-          <h1 class="text-[16px] md:text-[18px] font-bold tracking-tight text-slate-900 truncate">스마트 자산관리</h1>
+          <h1 class="text-[15px] md:text-[18px] font-bold tracking-tight text-slate-900 truncate">스마트 자산관리</h1>
           <p class="text-[11px] text-slate-500 hidden sm:block">가계부 &amp; 월별 예상 총 자산 트래커</p>
         </div>
       </div>
@@ -179,12 +194,16 @@
       <nav class="hidden md:flex items-center bg-slate-100 p-1 rounded-xl" aria-label="주요 메뉴">
         <button data-tab="dashboard" class="tab-btn-desktop px-4 py-2 rounded-lg text-sm font-semibold transition-all">총 자산 대시보드</button>
         <button data-tab="ledger" class="tab-btn-desktop px-4 py-2 rounded-lg text-sm font-semibold transition-all">월별 가계부</button>
-        <button data-tab="settings" class="tab-btn-desktop px-4 py-2 rounded-lg text-sm font-semibold transition-all">자산·봉급·고정지출</button>
+        <button data-tab="settings" class="tab-btn-desktop px-4 py-2 rounded-lg text-sm font-semibold transition-all">자산·봉급·설정</button>
       </nav>
 
-      <!-- Year Selector -->
+      <!-- Sync Status Badge + Year Selector -->
       <div class="flex items-center gap-1.5 shrink-0">
-        <select id="year-select" aria-label="기준 연도 선택" class="bg-slate-100 hover:bg-slate-200/70 text-slate-800 text-sm font-semibold rounded-xl px-3 py-2 outline-none cursor-pointer transition">
+        <button id="header-sync-btn" type="button" title="클라우드 실시간 동기화 설정 열기" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-[11px] font-bold bg-slate-100 text-slate-600 hover:bg-slate-200/80 active:scale-95 transition whitespace-nowrap">
+          <span id="header-sync-dot" class="w-2 h-2 rounded-full bg-slate-400 shrink-0"></span>
+          <span id="header-sync-text">로컬</span>
+        </button>
+        <select id="year-select" aria-label="기준 연도 선택" class="bg-slate-100 hover:bg-slate-200/70 text-slate-800 text-xs sm:text-sm font-semibold rounded-xl px-2.5 sm:px-3 py-1.5 sm:py-2 outline-none cursor-pointer transition">
           <option value="2025">2025년</option>
           <option value="2026" selected>2026년</option>
           <option value="2027">2027년</option>
@@ -194,7 +213,7 @@
     </div>
   </header>
 
-  <!-- Optional PWA Install Banner (shows automatically when browser offers install prompt) -->
+  <!-- Optional PWA Install Banner -->
   <div id="pwa-install-banner" class="hidden max-w-6xl mx-auto px-4 md:px-6 pt-3">
     <div class="bg-blue-600 text-white rounded-2xl px-4 py-3 flex items-center justify-between gap-3 shadow-sm">
       <div class="min-w-0">
@@ -207,6 +226,14 @@
           <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M18 6L6 18M6 6l12 12"/></svg>
         </button>
       </div>
+    </div>
+  </div>
+
+  <!-- Conflict Pending Banner (shown if user dismissed conflict modal) -->
+  <div id="sync-conflict-banner" class="hidden max-w-6xl mx-auto px-4 md:px-6 pt-3">
+    <div class="bg-amber-50 border border-amber-200 text-amber-900 rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-2">
+      <p class="text-xs font-semibold">이 기기 데이터와 클라우드 데이터가 모두 수정되어 자동 동기화가 일시 보류되었습니다.</p>
+      <button id="reopen-conflict-btn" class="text-xs font-bold bg-amber-600 text-white px-3 py-1.5 rounded-lg hover:bg-amber-700 transition">비교 및 선택</button>
     </div>
   </div>
 
@@ -256,7 +283,6 @@
 
       <!-- Charts Row -->
       <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
-        <!-- Monthly Trend Combo Chart -->
         <div class="card p-4 md:p-5 lg:col-span-2">
           <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
             <div>
@@ -274,7 +300,6 @@
           </div>
         </div>
 
-        <!-- Base Asset Breakdown Chart -->
         <div class="card p-4 md:p-5 flex flex-col">
           <div class="flex items-center justify-between mb-3">
             <div>
@@ -320,7 +345,6 @@
     <!-- ==================== TAB 2: LEDGER ==================== -->
     <section id="view-ledger" class="hidden fade-in space-y-4">
 
-      <!-- Month Navigator & Summary -->
       <div class="card p-4 md:p-5">
         <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
           <div class="flex items-center gap-2">
@@ -384,11 +408,9 @@
       </div>
 
       <div class="grid grid-cols-1 lg:grid-cols-5 gap-4">
-        <!-- Quick Entry Form -->
         <div class="card p-4 md:p-5 lg:col-span-2 space-y-4">
           <h2 class="text-[15px] font-bold text-slate-900">빠른 수입 / 지출 입력</h2>
           <form id="tx-form" class="space-y-3">
-            <!-- Type Toggle -->
             <div class="grid grid-cols-2 bg-slate-100 p-1 rounded-xl">
               <button type="button" data-tx-type="expense" class="tx-type-btn py-2.5 rounded-lg text-sm font-bold bg-white text-rose-600 shadow-sm transition">지출</button>
               <button type="button" data-tx-type="income" class="tx-type-btn py-2.5 rounded-lg text-sm font-bold text-slate-500 transition">수입</button>
@@ -420,7 +442,6 @@
             </button>
           </form>
 
-          <!-- Category Donut -->
           <div class="pt-3 border-t border-slate-100">
             <h3 class="text-xs font-bold text-slate-500 mb-2">카테고리별 지출 비중</h3>
             <div class="relative h-[180px] w-full flex items-center justify-center">
@@ -430,7 +451,6 @@
           </div>
         </div>
 
-        <!-- Transaction List -->
         <div class="card p-4 md:p-5 lg:col-span-3 flex flex-col">
           <div class="flex items-center justify-between gap-2 mb-3">
             <h2 class="text-[15px] font-bold text-slate-900">거래 내역 <span class="text-slate-400 font-semibold text-xs ml-1" id="tx-count-label">0건</span></h2>
@@ -449,6 +469,154 @@
     <!-- ==================== TAB 3: SETTINGS ==================== -->
     <section id="view-settings" class="hidden fade-in space-y-4 md:space-y-5">
 
+      <!-- Cloud Real-Time Sync Card -->
+      <div id="cloud-sync-card" class="card p-4 md:p-5 scroll-mt-24">
+        <div class="flex flex-wrap items-start justify-between gap-2 mb-3">
+          <div>
+            <div class="flex items-center gap-2">
+              <h2 class="text-[16px] font-bold text-slate-900">클라우드 실시간 자동 동기화</h2>
+              <span id="sync-card-badge" class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600">로컬 모드</span>
+            </div>
+            <p class="text-xs text-slate-500 mt-0.5 leading-relaxed">무료 Firebase(Firestore)를 연결하면 PC와 스마트폰에서 수정한 가계부·자산이 즉시 자동 반영됩니다.</p>
+          </div>
+        </div>
+
+        <!-- SDK Warning (only if Firebase CDN couldn't load) -->
+        <div id="fb-sdk-missing" class="hidden mb-3 bg-amber-50 border border-amber-200 rounded-xl p-3 text-xs text-amber-800">
+          Firebase SDK를 불러오지 못했습니다. 인터넷 연결 상태를 확인한 뒤 새로고침해 주세요. (현재 로컬 모드로 정상 사용 가능합니다.)
+        </div>
+
+        <!-- Panel 1: Config Setup (shown when no Firebase config is saved) -->
+        <div id="fb-panel-config" class="space-y-3">
+          <div class="bg-slate-50 rounded-2xl p-3.5 space-y-2.5 border border-slate-200/70">
+            <label for="fb-config-input" class="block text-xs font-bold text-slate-700">Firebase 설정값(<code class="px-1 py-0.5 rounded bg-slate-100 text-blue-700 font-mono text-[11px]">firebaseConfig</code>) 붙여넣기</label>
+            <textarea id="fb-config-input" rows="5" placeholder='const firebaseConfig = {
+  apiKey: "AIzaSy...",
+  authDomain: "my-app.firebaseapp.com",
+  projectId: "my-app",
+  appId: "1:123456:web:abcdef"
+};' class="w-full px-3 py-2.5 rounded-xl border border-slate-200 bg-white font-mono text-xs leading-relaxed outline-none focus:border-blue-500"></textarea>
+            <div class="flex flex-wrap items-center gap-2">
+              <button id="fb-save-config-btn" type="button" class="px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold active:scale-95 transition">
+                연결 설정 저장
+              </button>
+              <button id="fb-cancel-edit-btn" type="button" class="hidden px-4 py-2.5 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-700 text-xs font-bold transition">
+                취소
+              </button>
+              <span class="text-[11px] text-slate-500">JSON 형식이나 JS 코드 그대로 붙여넣어도 자동 인식됩니다.</span>
+            </div>
+          </div>
+
+          <details class="group bg-blue-50/60 border border-blue-100 rounded-2xl overflow-hidden">
+            <summary class="px-4 py-3 text-xs font-bold text-blue-800 cursor-pointer select-none flex items-center justify-between">
+              <span>처음 연결하시나요? Firebase 무료 설정 방법 (최초 1회)</span>
+              <span class="text-blue-500 group-open:rotate-180 transition-transform">▾</span>
+            </summary>
+            <div class="px-4 pb-4 pt-1 text-xs text-slate-700 space-y-2.5 leading-relaxed border-t border-blue-100">
+              <ol class="list-decimal list-inside space-y-1.5">
+                <li><strong>Firebase 콘솔</strong>에서 무료 프로젝트 생성(Spark 요금제) 후 웹 앱(<code>&lt;/&gt;</code>)을 추가하고 <code>firebaseConfig</code> 코드를 복사합니다.</li>
+                <li><strong>Authentication → Sign-in method</strong>에서 <strong>이메일/비밀번호</strong>를 사용 설정합니다.</li>
+                <li><strong>Authentication → Settings → 승인된 도메인</strong>에 배포한 주소(예: <code>무작위.netlify.app</code> 또는 <code>아이디.github.io</code>)를 추가합니다.</li>
+                <li><strong>Firestore Database</strong>를 생성한 뒤 <strong>규칙(Rules)</strong> 탭에 아래 보안 규칙을 붙여넣고 <strong>게시</strong>합니다.</li>
+              </ol>
+              <div class="relative">
+                <pre id="firestore-rules-code" class="bg-slate-900 text-slate-100 rounded-xl p-3 text-[11px] overflow-x-auto leading-relaxed">rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /users/{userId}/{document=**} {
+      allow read, write: if request.auth != null &amp;&amp; request.auth.uid == userId;
+    }
+  }
+}</pre>
+                <button id="copy-rules-btn" type="button" class="absolute top-2 right-2 px-2.5 py-1 rounded-lg bg-slate-700 hover:bg-slate-600 text-white text-[11px] font-semibold transition">규칙 복사</button>
+              </div>
+              <p class="text-[11px] text-slate-500">이 규칙을 적용해야 본인 계정으로 로그인한 기기에서만 내 자산 데이터를 읽고 쓸 수 있습니다.</p>
+            </div>
+          </details>
+        </div>
+
+        <!-- Panel 2: Login / Signup (shown when Firebase is configured, not signed in) -->
+        <div id="fb-panel-auth" class="hidden space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2 bg-slate-50 border border-slate-200/80 rounded-xl px-3.5 py-2.5">
+            <div class="text-xs text-slate-600 min-w-0">
+              연결 프로젝트: <strong class="text-slate-900" id="fb-auth-project-id">-</strong>
+              <span id="fb-config-source-tag" class="ml-1.5 text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-100 text-blue-700">기기 저장됨</span>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <button id="fb-download-cfg-auth-btn" type="button" class="text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-slate-700 hover:bg-slate-100 transition">firebase-config.js 저장</button>
+              <button id="fb-edit-cfg-auth-btn" type="button" class="text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-slate-600 hover:bg-slate-100 transition">설정 변경</button>
+            </div>
+          </div>
+
+          <form id="fb-auth-form" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div>
+              <label for="fb-email" class="block text-[11px] font-semibold text-slate-600 mb-1">이메일</label>
+              <input id="fb-email" type="email" autocomplete="email" required placeholder="name@example.com" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 bg-white text-sm outline-none focus:border-blue-500" />
+            </div>
+            <div>
+              <label for="fb-password" class="block text-[11px] font-semibold text-slate-600 mb-1">비밀번호 (6자 이상)</label>
+              <input id="fb-password" type="password" autocomplete="current-password" minlength="6" required placeholder="••••••" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 bg-white text-sm outline-none focus:border-blue-500" />
+            </div>
+            <div class="sm:col-span-2 flex flex-wrap gap-2 pt-0.5">
+              <button id="fb-signin-btn" type="submit" class="px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold active:scale-95 transition">
+                이메일로 로그인
+              </button>
+              <button id="fb-signup-btn" type="button" class="px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold active:scale-95 transition">
+                처음 사용 · 계정 만들기
+              </button>
+              <button id="fb-google-btn" type="button" class="px-4 py-2.5 rounded-xl bg-white border border-slate-300 hover:bg-slate-50 text-slate-800 text-xs font-bold active:scale-95 transition">
+                Google 로그인
+              </button>
+              <button id="fb-reset-pw-btn" type="button" class="px-3 py-2.5 rounded-xl text-slate-500 hover:text-slate-800 text-xs font-semibold transition">
+                비밀번호 재설정
+              </button>
+            </div>
+          </form>
+          <p id="fb-auth-error" class="hidden text-xs text-rose-600 bg-rose-50 border border-rose-100 rounded-xl px-3.5 py-2.5 leading-relaxed"></p>
+          <p class="text-[11px] text-slate-500 leading-relaxed">
+            PC와 스마트폰에서 <strong>같은 이메일/비밀번호</strong>로 로그인하면 즉시 연동됩니다. (아이폰 홈 화면 앱에서는 팝업 차단 때문에 Google 로그인보다 <strong>이메일/비밀번호</strong>가 안정적입니다.)
+          </p>
+        </div>
+
+        <!-- Panel 3: Signed In / Active Sync -->
+        <div id="fb-panel-active" class="hidden space-y-3">
+          <div class="bg-emerald-50/70 border border-emerald-200/80 rounded-2xl p-3.5 grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div class="min-w-0">
+              <span class="block text-[11px] font-semibold text-emerald-700">로그인 계정</span>
+              <span class="block text-sm font-bold text-slate-900 truncate mt-0.5" id="fb-user-email">-</span>
+            </div>
+            <div>
+              <span class="block text-[11px] font-semibold text-emerald-700">마지막 동기화</span>
+              <span class="block text-xs font-bold text-slate-800 tabular mt-1" id="fb-last-sync">대기 중</span>
+            </div>
+            <div>
+              <span class="block text-[11px] font-semibold text-emerald-700">클라우드 저장 용량</span>
+              <span class="block text-xs font-bold text-slate-800 tabular mt-1" id="fb-doc-size">-</span>
+            </div>
+          </div>
+
+          <p id="fb-sync-error-box" class="hidden text-xs text-rose-700 bg-rose-50 border border-rose-200 rounded-xl px-3.5 py-2.5 leading-relaxed"></p>
+
+          <div class="flex flex-wrap gap-2">
+            <button id="fb-sync-now-btn" type="button" class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold active:scale-95 transition">
+              지금 바로 동기화
+            </button>
+            <button id="fb-download-cfg-active-btn" type="button" class="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold active:scale-95 transition">
+              firebase-config.js 내려받기
+            </button>
+            <button id="fb-signout-btn" type="button" class="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold active:scale-95 transition">
+              로그아웃
+            </button>
+            <button id="fb-disconnect-cfg-btn" type="button" class="px-3.5 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 text-xs font-bold active:scale-95 transition">
+              프로젝트 연결 해제
+            </button>
+          </div>
+          <p class="text-[11px] text-slate-500 leading-relaxed">
+            <strong>팁:</strong> 위 <code>firebase-config.js 내려받기</code> 버튼을 눌러 받은 파일을 Netlify Drop / GitHub Pages 폴더에 넣어 다시 올리면, 새 스마트폰에서도 설정 붙여넣기 없이 바로 로그인만으로 쓸 수 있습니다.
+          </p>
+        </div>
+      </div>
+
       <!-- Base Asset Categories -->
       <div class="card p-4 md:p-5">
         <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
@@ -464,7 +632,6 @@
 
         <div id="base-asset-list" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 mb-4"></div>
 
-        <!-- Add Custom Category -->
         <form id="add-base-asset-form" class="bg-slate-50 rounded-2xl p-3.5 flex flex-col sm:flex-row gap-2.5 items-stretch sm:items-end">
           <div class="flex-1 min-w-0">
             <label for="new-asset-name" class="block text-[11px] font-semibold text-slate-600 mb-1">새 자산 항목명</label>
@@ -564,7 +731,7 @@
       <div class="card p-4 md:p-5">
         <h2 class="text-[16px] font-bold text-slate-900">데이터 백업 및 초기화</h2>
         <p class="text-xs text-slate-500 mt-1 leading-relaxed">
-          모든 데이터는 이 기기의 브라우저 저장소에 자동 저장됩니다. 앱 삭제나 기기 변경에 대비해 JSON 파일로 주기적으로 백업해 두세요.
+          모든 데이터는 기기 브라우저 저장소에 자동 저장되며, 클라우드 동기화를 켜면 계정의 Firestore에도 실시간으로 백업됩니다.
         </p>
         <div class="flex flex-wrap gap-2.5 mt-4">
           <button id="export-json-btn" class="px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold active:scale-95 transition">
@@ -611,12 +778,56 @@
     </div>
   </nav>
 
+  <!-- First-Time Sync Conflict Resolution Modal -->
+  <div id="sync-conflict-modal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl shadow-xl max-w-md w-full p-5 space-y-4">
+      <div>
+        <h3 class="text-[17px] font-extrabold text-slate-900">어느 데이터를 기준으로 동기화할까요?</h3>
+        <p class="text-xs text-slate-500 mt-1 leading-relaxed">
+          이 기기와 클라우드 양쪽에 데이터가 모두 있습니다. 기준 데이터를 한 번 선택하면 이후부터는 자동으로 실시간 동기화됩니다.
+        </p>
+      </div>
+
+      <div class="grid grid-cols-2 gap-2.5 text-xs">
+        <div class="bg-slate-50 border border-slate-200 rounded-2xl p-3 space-y-1">
+          <p class="font-bold text-slate-700">이 기기 데이터</p>
+          <p class="tabular text-slate-600">기초: <strong id="conflict-local-base">-</strong></p>
+          <p class="tabular text-slate-600">내역: <strong id="conflict-local-tx">-</strong></p>
+          <p class="text-[11px] text-slate-400" id="conflict-local-time">-</p>
+        </div>
+        <div class="bg-blue-50 border border-blue-200 rounded-2xl p-3 space-y-1">
+          <p class="font-bold text-blue-700">클라우드 데이터</p>
+          <p class="tabular text-slate-700">기초: <strong id="conflict-cloud-base">-</strong></p>
+          <p class="tabular text-slate-700">내역: <strong id="conflict-cloud-tx">-</strong></p>
+          <p class="text-[11px] text-blue-500" id="conflict-cloud-time">-</p>
+        </div>
+      </div>
+
+      <div class="space-y-2">
+        <button id="conflict-use-cloud-btn" type="button" class="w-full py-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-bold transition">
+          클라우드 데이터 불러오기 (이 기기 덮어쓰기)
+        </button>
+        <button id="conflict-use-local-btn" type="button" class="w-full py-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-bold transition">
+          이 기기 데이터로 클라우드 덮어쓰기
+        </button>
+        <div class="flex items-center justify-between pt-1">
+          <button id="conflict-backup-btn" type="button" class="text-xs font-semibold text-blue-600 hover:underline">이 기기 백업(JSON) 먼저 받기</button>
+          <button id="conflict-later-btn" type="button" class="text-xs font-semibold text-slate-500 hover:text-slate-800">나중에 결정</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- Toast Container -->
   <div id="toast-container" aria-live="polite"></div>
 
   <script>
     // ==================== CONSTANTS & DEFAULTS ====================
     const STORAGE_KEY = 'smart_asset_manager_pwa_v1';
+    const SYNC_META_KEY = 'smart_asset_sync_meta_v1';
+    const CLIENT_ID_KEY = 'smart_asset_client_id_v1';
+    const FB_CONFIG_KEY = 'smart_asset_firebase_config_v1';
+
     const ASSET_COLORS = [
       '#2563EB', '#10B981', '#F59E0B', '#8B5CF6',
       '#EC4899', '#06B6D4', '#EF4444', '#64748B',
@@ -639,6 +850,19 @@
       return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
     }
 
+    function getClientId() {
+      try {
+        let id = localStorage.getItem(CLIENT_ID_KEY);
+        if (!id) {
+          id = createId('dev');
+          localStorage.setItem(CLIENT_ID_KEY, id);
+        }
+        return id;
+      } catch (e) {
+        return createId('dev');
+      }
+    }
+
     function getDefaultState() {
       const baseCategories = [
         { id: 'ba_cash', name: '현금', amount: 5000000, color: '#2563EB' },
@@ -652,9 +876,9 @@
       const salary2026 = {};
       for (let m = 1; m <= 12; m++) {
         let pay = 3200000;
-        if (m === 2 || m === 9) pay += 800000; // 명절 상여금 예시
-        if (m === 7) pay += 500000;            // 하계 휴가비 예시
-        if (m === 12) pay += 1200000;          // 연말 성과급 예시
+        if (m === 2 || m === 9) pay += 800000;
+        if (m === 7) pay += 500000;
+        if (m === 12) pay += 1200000;
         salary2026[m] = pay;
       }
 
@@ -665,7 +889,6 @@
         { id: 'fx_sub', name: '구독 서비스(OTT·음악)', amount: 28000, category: '구독/문화', day: 10 }
       ];
 
-      // Sample 2026 transactions for Jan~Oct so actual (solid) vs forecast (dashed) is visible right away
       const tx2026 = {};
       const sampleLiving = [780000, 840000, 720000, 890000, 950000, 810000, 920000, 860000, 990000, 770000];
       for (let m = 1; m <= 10; m++) {
@@ -700,7 +923,10 @@
       };
     }
 
-    // ==================== STATE MANAGEMENT ====================
+    // ==================== LOCAL STATE & SYNC META ====================
+    const clientId = getClientId();
+    const hadLocalDataBeforeLoad = !!localStorage.getItem(STORAGE_KEY);
+    let syncMeta = loadSyncMeta(hadLocalDataBeforeLoad);
     let state = loadState();
     let activeTab = 'dashboard';
     let currentTxType = 'expense';
@@ -709,6 +935,51 @@
     let baseChart = null;
     let ledgerChart = null;
     let deferredInstallPrompt = null;
+
+    // Firebase Sync Runtime State
+    let fbApp = null;
+    let fbAuth = null;
+    let fbDb = null;
+    let fbUser = null;
+    let fbConfigObj = null;
+    let fbConfigSource = 'none'; // 'file' | 'local' | 'none'
+    let fbUnsubscribe = null;
+    let pushTimer = null;
+    let isEditingFbConfig = false;
+    let syncPausedForConflict = false;
+    let pendingRemoteSnapshot = null; // { payloadObj, updatedAt }
+    let syncStatus = { mode: 'local', label: '로컬', fullLabel: '로컬 모드', error: '' };
+    let lastPayloadBytes = 0;
+
+    function loadSyncMeta(hadExistingData) {
+      try {
+        const raw = localStorage.getItem(SYNC_META_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          return {
+            updatedAt: Number(parsed.updatedAt) || 0,
+            isDirty: !!parsed.isDirty,
+            lastSyncedAt: Number(parsed.lastSyncedAt) || 0,
+            lastSyncedUid: parsed.lastSyncedUid || null,
+            pendingPush: !!parsed.pendingPush
+          };
+        }
+      } catch (e) {}
+      // If upgrading from v1 with existing local data, mark dirty so first cloud login asks before overwriting
+      return {
+        updatedAt: hadExistingData ? Date.now() : 0,
+        isDirty: hadExistingData,
+        lastSyncedAt: 0,
+        lastSyncedUid: null,
+        pendingPush: false
+      };
+    }
+
+    function saveSyncMeta() {
+      try {
+        localStorage.setItem(SYNC_META_KEY, JSON.stringify(syncMeta));
+      } catch (e) {}
+    }
 
     function loadState() {
       try {
@@ -724,12 +995,55 @@
       }
     }
 
-    function saveState() {
+    function persistLocalState() {
       try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
       } catch (e) {
         showToast('저장 공간 부족으로 저장에 실패했습니다.');
       }
+    }
+
+    function saveState() {
+      syncMeta.isDirty = true;
+      syncMeta.updatedAt = Date.now();
+      syncMeta.pendingPush = true;
+      persistLocalState();
+      saveSyncMeta();
+
+      if (fbUser && fbDb && !syncPausedForConflict) {
+        if (!navigator.onLine) {
+          setSyncStatus('offline', '대기', '오프라인 대기', '');
+        } else {
+          setSyncStatus('saving', '저장중', '클라우드 저장 중...', '');
+          scheduleCloudPush();
+        }
+      }
+    }
+
+    function extractSyncablePayload(src) {
+      return {
+        baseAssets: Array.isArray(src.baseAssets) ? src.baseAssets : [],
+        monthlyVarBudget: Number(src.monthlyVarBudget) || 0,
+        fixedExpenses: Array.isArray(src.fixedExpenses) ? src.fixedExpenses : [],
+        years: src.years && typeof src.years === 'object' ? src.years : {}
+      };
+    }
+
+    function countTransactions(dataObj) {
+      let count = 0;
+      const years = (dataObj && dataObj.years) || {};
+      for (const y of Object.values(years)) {
+        const txsByMonth = (y && y.transactions) || {};
+        for (const list of Object.values(txsByMonth)) {
+          if (Array.isArray(list)) count += list.length;
+        }
+      }
+      return count;
+    }
+
+    function sumBaseAssets(dataObj) {
+      const list = (dataObj && dataObj.baseAssets) || [];
+      return list.reduce((s, item) => s + (Number(item.amount) || 0), 0);
     }
 
     function ensureYear(year) {
@@ -778,6 +1092,19 @@
       return Math.round(n).toLocaleString('ko-KR');
     }
 
+    function formatDateTime(ts) {
+      if (!ts) return '기록 없음';
+      const d = new Date(ts);
+      if (isNaN(d.getTime())) return '기록 없음';
+      const pad = (n) => String(n).padStart(2, '0');
+      return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+    }
+
+    function formatBytesKB(bytes) {
+      if (!bytes) return '0.0 KB / 1,024 KB';
+      return `${(bytes / 1024).toFixed(1)} KB / 1,024 KB`;
+    }
+
     function escapeHtml(str) {
       return String(str)
         .replace(/&/g, '&amp;')
@@ -797,8 +1124,493 @@
         el.style.opacity = '0';
         el.style.transition = 'opacity 0.25s';
         setTimeout(() => el.remove(), 260);
-      }, 2200);
+      }, 2400);
     }
+
+    // ==================== FIREBASE CONFIG PARSER & LOADER ====================
+    function parseFirebaseConfig(raw) {
+      const text = String(raw || '').trim();
+      if (!text) return { error: 'Firebase 설정값을 입력해 주세요.' };
+
+      const requiredKeys = ['apiKey', 'authDomain', 'projectId', 'appId'];
+      const allowedKeys = ['apiKey', 'authDomain', 'projectId', 'storageBucket', 'messagingSenderId', 'appId', 'measurementId', 'databaseURL'];
+      let cfg = null;
+
+      // 1. Try strict JSON parse first
+      try {
+        const parsed = JSON.parse(text);
+        if (parsed && typeof parsed === 'object') {
+          cfg = {};
+          for (const k of allowedKeys) {
+            if (typeof parsed[k] === 'string' && parsed[k].trim()) {
+              cfg[k] = parsed[k].trim();
+            }
+          }
+        }
+      } catch (e) {
+        // Fallback to safe regex extraction for JS object snippet (no eval!)
+        cfg = {};
+        for (const k of allowedKeys) {
+          const re = new RegExp(`["']?${k}["']?\\s*:\\s*["']([^"'\\r\\n]+)["']`);
+          const m = text.match(re);
+          if (m && m[1]) cfg[k] = m[1].trim();
+        }
+      }
+
+      const missing = requiredKeys.filter((k) => !cfg || !cfg[k]);
+      if (missing.length > 0) {
+        return { error: `필수 항목이 누락되었습니다: ${missing.join(', ')}` };
+      }
+      return { config: cfg };
+    }
+
+    function resolveFirebaseConfig() {
+      // File-based config takes priority only if local override is not present;
+      // Wait: if user manually saved a config in localStorage, respect it unless cleared.
+      try {
+        const localRaw = localStorage.getItem(FB_CONFIG_KEY);
+        if (localRaw) {
+          const parsed = parseFirebaseConfig(localRaw);
+          if (parsed.config) {
+            return { config: parsed.config, source: 'local' };
+          }
+        }
+      } catch (e) {}
+
+      if (window.FIREBASE_CONFIG && typeof window.FIREBASE_CONFIG === 'object') {
+        const parsed = parseFirebaseConfig(JSON.stringify(window.FIREBASE_CONFIG));
+        if (parsed.config) {
+          return { config: parsed.config, source: 'file' };
+        }
+      }
+
+      return { config: null, source: 'none' };
+    }
+
+    function downloadFirebaseConfigFile() {
+      if (!fbConfigObj) {
+        showToast('저장할 Firebase 설정이 없습니다.');
+        return;
+      }
+      const content =
+`// Firebase 프로젝트 사전 설정 파일 (스마트 자산관리 PWA)
+// 이 파일을 index.html과 같은 폴더에 두고 Netlify Drop / GitHub Pages에 업로드하세요.
+// ※ 실제 데이터 접근은 Firebase Authentication과 Firestore 보안 규칙으로 보호됩니다.
+
+window.FIREBASE_CONFIG = ${JSON.stringify(fbConfigObj, null, 2)};
+`;
+      const blob = new Blob([content], { type: 'application/javascript;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'firebase-config.js';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      showToast('firebase-config.js 파일을 다운로드했습니다.');
+    }
+
+    // ==================== SYNC STATUS UI ====================
+    function setSyncStatus(mode, shortLabel, fullLabel, errorMsg) {
+      syncStatus = { mode, label: shortLabel, fullLabel, error: errorMsg || '' };
+
+      const dot = document.getElementById('header-sync-dot');
+      const txt = document.getElementById('header-sync-text');
+      const btn = document.getElementById('header-sync-btn');
+      const badge = document.getElementById('sync-card-badge');
+      const errBox = document.getElementById('fb-sync-error-box');
+
+      const styles = {
+        local: { dot: 'bg-slate-400', btn: 'bg-slate-100 text-slate-600', badge: 'bg-slate-100 text-slate-600' },
+        connecting: { dot: 'bg-amber-400 sync-pulse', btn: 'bg-amber-50 text-amber-700', badge: 'bg-amber-100 text-amber-700' },
+        synced: { dot: 'bg-emerald-500', btn: 'bg-emerald-50 text-emerald-700', badge: 'bg-emerald-100 text-emerald-700' },
+        saving: { dot: 'bg-blue-500 sync-pulse', btn: 'bg-blue-50 text-blue-700', badge: 'bg-blue-100 text-blue-700' },
+        offline: { dot: 'bg-amber-500', btn: 'bg-amber-50 text-amber-700', badge: 'bg-amber-100 text-amber-700' },
+        error: { dot: 'bg-rose-500', btn: 'bg-rose-50 text-rose-700', badge: 'bg-rose-100 text-rose-700' }
+      };
+      const st = styles[mode] || styles.local;
+
+      if (dot) dot.className = `w-2 h-2 rounded-full shrink-0 ${st.dot}`;
+      if (txt) txt.textContent = shortLabel;
+      if (btn) btn.className = `flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-[11px] font-bold hover:opacity-90 active:scale-95 transition whitespace-nowrap ${st.btn}`;
+      if (badge) {
+        badge.textContent = fullLabel;
+        badge.className = `text-[11px] font-bold px-2.5 py-0.5 rounded-full ${st.badge}`;
+      }
+      if (errBox) {
+        if (errorMsg) {
+          errBox.textContent = errorMsg;
+          errBox.classList.remove('hidden');
+        } else {
+          errBox.classList.add('hidden');
+        }
+      }
+    }
+
+    function renderSyncCard() {
+      const sdkMissing = document.getElementById('fb-sdk-missing');
+      const panelConfig = document.getElementById('fb-panel-config');
+      const panelAuth = document.getElementById('fb-panel-auth');
+      const panelActive = document.getElementById('fb-panel-active');
+      const cancelBtn = document.getElementById('fb-cancel-edit-btn');
+
+      const sdkLoaded = typeof firebase !== 'undefined' && typeof firebase.auth === 'function' && typeof firebase.firestore === 'function';
+      sdkMissing.classList.toggle('hidden', sdkLoaded);
+
+      if (!fbConfigObj || isEditingFbConfig) {
+        panelConfig.classList.remove('hidden');
+        panelAuth.classList.add('hidden');
+        panelActive.classList.add('hidden');
+        cancelBtn.classList.toggle('hidden', !fbConfigObj);
+        return;
+      }
+
+      if (!fbUser) {
+        panelConfig.classList.add('hidden');
+        panelAuth.classList.remove('hidden');
+        panelActive.classList.add('hidden');
+        document.getElementById('fb-auth-project-id').textContent = fbConfigObj.projectId;
+        const srcTag = document.getElementById('fb-config-source-tag');
+        srcTag.textContent = fbConfigSource === 'file' ? 'firebase-config.js' : '기기 저장됨';
+        return;
+      }
+
+      panelConfig.classList.add('hidden');
+      panelAuth.classList.add('hidden');
+      panelActive.classList.remove('hidden');
+      document.getElementById('fb-user-email').textContent = fbUser.email || fbUser.uid;
+      document.getElementById('fb-last-sync').textContent = syncMeta.lastSyncedAt ? formatDateTime(syncMeta.lastSyncedAt) : '연결 대기 중';
+      document.getElementById('fb-doc-size').textContent = formatBytesKB(lastPayloadBytes);
+      document.getElementById('fb-disconnect-cfg-btn').textContent =
+        fbConfigSource === 'file' ? '연결 안내' : '프로젝트 연결 해제';
+    }
+
+    function translateFirebaseError(err) {
+      const code = (err && err.code) || '';
+      const map = {
+        'auth/invalid-email': '이메일 형식이 올바르지 않습니다.',
+        'auth/user-disabled': '비활성화된 계정입니다.',
+        'auth/user-not-found': '가입되지 않은 이메일입니다. 먼저 [계정 만들기]를 눌러 주세요.',
+        'auth/wrong-password': '비밀번호가 일치하지 않습니다.',
+        'auth/invalid-credential': '이메일 또는 비밀번호가 올바르지 않습니다. 처음 사용한다면 [계정 만들기]를 눌러 주세요.',
+        'auth/email-already-in-use': '이미 가입된 이메일입니다. [로그인]을 눌러 주세요.',
+        'auth/weak-password': '비밀번호는 6자 이상으로 입력해 주세요.',
+        'auth/operation-not-allowed': 'Firebase 콘솔 → Authentication → Sign-in method에서 해당 로그인 방식을 사용 설정해 주세요.',
+        'auth/unauthorized-domain': `현재 도메인(${location.hostname})이 승인되지 않았습니다. Firebase 콘솔 → Authentication → Settings → 승인된 도메인에 추가해 주세요.`,
+        'auth/popup-blocked': '브라우저가 로그인 팝업을 차단했습니다. 이메일/비밀번호 로그인을 이용해 주세요.',
+        'auth/popup-closed-by-user': '로그인 창이 닫혔습니다.',
+        'auth/network-request-failed': '네트워크 연결을 확인해 주세요.',
+        'permission-denied': 'Firestore 권한 오류: Firebase 콘솔 → Firestore → 규칙(Rules)에 본인 uid 전용 보안 규칙을 게시해 주세요.',
+        'unavailable': '일시적으로 서버에 연결할 수 없습니다. 온라인 복귀 시 자동 동기화됩니다.'
+      };
+      return map[code] || `오류가 발생했습니다 (${code || err.message || 'unknown'}).`;
+    }
+
+    // ==================== FIREBASE REAL-TIME SYNC ENGINE ====================
+    function getUserDocRef() {
+      if (!fbDb || !fbUser) return null;
+      return fbDb.collection('users').doc(fbUser.uid).collection('appData').doc('main');
+    }
+
+    function initFirebaseSync() {
+      const resolved = resolveFirebaseConfig();
+      fbConfigObj = resolved.config;
+      fbConfigSource = resolved.source;
+
+      if (!fbConfigObj) {
+        setSyncStatus('local', '로컬', '로컬 모드', '');
+        renderSyncCard();
+        return;
+      }
+
+      if (typeof firebase === 'undefined' || !firebase.auth || !firebase.firestore) {
+        setSyncStatus('error', '오류', 'SDK 로드 실패', 'Firebase 라이브러리를 불러오지 못했습니다.');
+        renderSyncCard();
+        return;
+      }
+
+      try {
+        fbApp = firebase.apps.length ? firebase.app() : firebase.initializeApp(fbConfigObj);
+        fbAuth = firebase.auth();
+        fbDb = firebase.firestore();
+
+        // Try enabling IndexedDB persistence softly (works alongside our localStorage fallback)
+        fbDb.enablePersistence({ synchronizeTabs: true }).catch(() => {});
+
+        fbAuth.onAuthStateChanged((user) => {
+          fbUser = user || null;
+          detachSnapshotListener();
+          syncPausedForConflict = false;
+          pendingRemoteSnapshot = null;
+          document.getElementById('sync-conflict-banner').classList.add('hidden');
+          document.getElementById('sync-conflict-modal').classList.add('hidden');
+
+          if (!fbUser) {
+            setSyncStatus('local', '로그인필요', '로그인 필요', '');
+            renderSyncCard();
+            return;
+          }
+
+          setSyncStatus('connecting', '연결중', '동기화 연결 중...', '');
+          renderSyncCard();
+          attachSnapshotListener();
+        });
+      } catch (err) {
+        setSyncStatus('error', '오류', '설정 오류', `Firebase 초기화 실패: ${err.message}`);
+        renderSyncCard();
+      }
+    }
+
+    function detachSnapshotListener() {
+      if (typeof fbUnsubscribe === 'function') {
+        fbUnsubscribe();
+        fbUnsubscribe = null;
+      }
+      if (pushTimer) {
+        clearTimeout(pushTimer);
+        pushTimer = null;
+      }
+    }
+
+    function scheduleCloudPush() {
+      if (pushTimer) clearTimeout(pushTimer);
+      pushTimer = setTimeout(() => {
+        pushStateToCloud();
+      }, 600);
+    }
+
+    async function pushStateToCloud(forceImmediate) {
+      const docRef = getUserDocRef();
+      if (!docRef || syncPausedForConflict) return;
+
+      const payloadStr = JSON.stringify(extractSyncablePayload(state));
+      const byteSize = new Blob([payloadStr]).size;
+      lastPayloadBytes = byteSize;
+
+      if (byteSize > 950 * 1024) {
+        setSyncStatus('error', '용량초과', '용량 한도 근접', '저장 데이터가 Firestore 1MB 한도에 가까워졌습니다. JSON 백업 후 오래된 연도를 정리해 주세요.');
+        renderSyncCard();
+        return;
+      }
+
+      if (!forceImmediate && !navigator.onLine) {
+        setSyncStatus('offline', '대기', '오프라인 대기', '');
+        renderSyncCard();
+        return;
+      }
+
+      const pushTs = syncMeta.updatedAt || Date.now();
+      syncMeta.updatedAt = pushTs;
+      saveSyncMeta();
+
+      setSyncStatus('saving', '저장중', '클라우드 저장 중...', '');
+      try {
+        await docRef.set({
+          payload: payloadStr,
+          updatedAt: pushTs,
+          updatedBy: clientId,
+          schemaVersion: 1,
+          serverUpdatedAt: firebase.firestore.FieldValue.serverTimestamp()
+        });
+        syncMeta.pendingPush = false;
+        syncMeta.lastSyncedAt = Date.now();
+        syncMeta.lastSyncedUid = fbUser.uid;
+        saveSyncMeta();
+        setSyncStatus('synced', '동기화', '실시간 동기화 중', '');
+        renderSyncCard();
+      } catch (err) {
+        const msg = translateFirebaseError(err);
+        if (err && err.code === 'unavailable') {
+          setSyncStatus('offline', '대기', '오프라인 대기', '');
+        } else {
+          setSyncStatus('error', '오류', '동기화 오류', msg);
+        }
+        renderSyncCard();
+      }
+    }
+
+    function applyRemoteState(remotePayload, remoteUpdatedAt, showNotice) {
+      const keepYear = state.currentYear || 2026;
+      const keepMonth = state.selectedMonth || 10;
+
+      state = {
+        currentYear: keepYear,
+        selectedMonth: keepMonth,
+        baseAssets: Array.isArray(remotePayload.baseAssets) ? remotePayload.baseAssets : [],
+        monthlyVarBudget: Number(remotePayload.monthlyVarBudget) || 0,
+        fixedExpenses: Array.isArray(remotePayload.fixedExpenses) ? remotePayload.fixedExpenses : [],
+        years: remotePayload.years && typeof remotePayload.years === 'object' ? remotePayload.years : {}
+      };
+      ensureYear(state.currentYear);
+
+      syncMeta.updatedAt = remoteUpdatedAt || Date.now();
+      syncMeta.lastSyncedAt = Date.now();
+      syncMeta.lastSyncedUid = fbUser ? fbUser.uid : null;
+      syncMeta.pendingPush = false;
+      syncMeta.isDirty = true;
+
+      persistLocalState();
+      saveSyncMeta();
+
+      // Avoid stealing focus while user is actively typing inside Settings inputs
+      const activeEl = document.activeElement;
+      const editingSettingsInput = activeTab === 'settings' && activeEl &&
+        (activeEl.tagName === 'INPUT' || activeEl.tagName === 'TEXTAREA') &&
+        document.getElementById('view-settings').contains(activeEl);
+
+      if (!editingSettingsInput) {
+        renderAll();
+      } else {
+        renderSyncCard();
+      }
+
+      if (showNotice) {
+        showToast('다른 기기에서 변경된 내용을 실시간 반영했습니다.');
+      }
+    }
+
+    function openConflictModal(remotePayload, remoteUpdatedAt) {
+      pendingRemoteSnapshot = { payloadObj: remotePayload, updatedAt: remoteUpdatedAt };
+      syncPausedForConflict = true;
+
+      document.getElementById('conflict-local-base').textContent = formatWon(sumBaseAssets(state));
+      document.getElementById('conflict-local-tx').textContent = `${countTransactions(state)}건`;
+      document.getElementById('conflict-local-time').textContent = syncMeta.updatedAt ? formatDateTime(syncMeta.updatedAt) : '최근 수정';
+
+      document.getElementById('conflict-cloud-base').textContent = formatWon(sumBaseAssets(remotePayload));
+      document.getElementById('conflict-cloud-tx').textContent = `${countTransactions(remotePayload)}건`;
+      document.getElementById('conflict-cloud-time').textContent = remoteUpdatedAt ? formatDateTime(remoteUpdatedAt) : '기록 없음';
+
+      document.getElementById('sync-conflict-modal').classList.remove('hidden');
+      document.getElementById('sync-conflict-banner').classList.remove('hidden');
+      setSyncStatus('offline', '선택대기', '기준 선택 필요', '');
+      renderSyncCard();
+    }
+
+    function attachSnapshotListener() {
+      const docRef = getUserDocRef();
+      if (!docRef) return;
+      let isInitialSnap = true;
+
+      fbUnsubscribe = docRef.onSnapshot(
+        (snap) => {
+          // Ignore echo of local pending write
+          if (snap.metadata && snap.metadata.hasPendingWrites) return;
+
+          if (!snap.exists) {
+            // Cloud has no document yet — initialize it with this device's data
+            isInitialSnap = false;
+            pushStateToCloud(true);
+            return;
+          }
+
+          const data = snap.data() || {};
+          if (!data.payload || typeof data.payload !== 'string') return;
+
+          let remotePayload = null;
+          try {
+            remotePayload = JSON.parse(data.payload);
+          } catch (e) {
+            setSyncStatus('error', '오류', '데이터 손상', '클라우드 JSON 파싱에 실패했습니다.');
+            return;
+          }
+
+          lastPayloadBytes = new Blob([data.payload]).size;
+          const remoteUpdatedAt = Number(data.updatedAt) || 0;
+          const isSameClientEcho = data.updatedBy === clientId;
+
+          if (isInitialSnap) {
+            isInitialSnap = false;
+
+            const isNewAccountOnThisDevice = syncMeta.lastSyncedUid !== fbUser.uid;
+            // Brand new device with untouched sample data → seamlessly pull cloud data!
+            if (!syncMeta.isDirty) {
+              applyRemoteState(remotePayload, remoteUpdatedAt, false);
+              setSyncStatus('synced', '동기화', '실시간 동기화 중', '');
+              renderSyncCard();
+              showToast('클라우드 데이터를 불러왔습니다.');
+              return;
+            }
+
+            // First time linking this account on a device that also has customized local data
+            if (isNewAccountOnThisDevice) {
+              const localStr = JSON.stringify(extractSyncablePayload(state));
+              if (localStr === data.payload) {
+                syncMeta.lastSyncedUid = fbUser.uid;
+                syncMeta.lastSyncedAt = Date.now();
+                syncMeta.pendingPush = false;
+                saveSyncMeta();
+                setSyncStatus('synced', '동기화', '실시간 동기화 중', '');
+                renderSyncCard();
+                return;
+              }
+              openConflictModal(remotePayload, remoteUpdatedAt);
+              return;
+            }
+
+            // Returning session: if offline edits are pending and newer than remote, push them up
+            if (syncMeta.pendingPush && syncMeta.updatedAt > remoteUpdatedAt) {
+              pushStateToCloud(true);
+              return;
+            }
+
+            // If remote is newer than local, pull remote
+            if (remoteUpdatedAt > (syncMeta.updatedAt || 0)) {
+              applyRemoteState(remotePayload, remoteUpdatedAt, true);
+              setSyncStatus('synced', '동기화', '실시간 동기화 중', '');
+              renderSyncCard();
+              return;
+            }
+
+            syncMeta.lastSyncedAt = Date.now();
+            saveSyncMeta();
+            setSyncStatus('synced', '동기화', '실시간 동기화 중', '');
+            renderSyncCard();
+            return;
+          }
+
+          // Subsequent real-time updates
+          if (syncPausedForConflict) return;
+          if (isSameClientEcho) {
+            syncMeta.lastSyncedAt = Date.now();
+            saveSyncMeta();
+            setSyncStatus('synced', '동기화', '실시간 동기화 중', '');
+            renderSyncCard();
+            return;
+          }
+
+          if (syncMeta.pendingPush && syncMeta.updatedAt > remoteUpdatedAt) {
+            pushStateToCloud(true);
+            return;
+          }
+
+          if (remoteUpdatedAt >= (syncMeta.updatedAt || 0)) {
+            applyRemoteState(remotePayload, remoteUpdatedAt, true);
+            setSyncStatus('synced', '동기화', '실시간 동기화 중', '');
+            renderSyncCard();
+          }
+        },
+        (err) => {
+          setSyncStatus('error', '오류', '동기화 오류', translateFirebaseError(err));
+          renderSyncCard();
+        }
+      );
+    }
+
+    // Reconnect listener: auto-flush pending offline edits
+    window.addEventListener('online', () => {
+      if (fbUser && fbDb && !syncPausedForConflict && syncMeta.pendingPush) {
+        pushStateToCloud(true);
+      }
+    });
+
+    window.addEventListener('offline', () => {
+      if (fbUser && fbDb) {
+        setSyncStatus('offline', '대기', '오프라인 대기', '');
+        renderSyncCard();
+      }
+    });
 
     // ==================== CALCULATION ENGINE ====================
     function calculateYearSummary(year) {
@@ -860,7 +1672,7 @@
     }
 
     // ==================== TAB NAVIGATION ====================
-    function switchTab(tab) {
+    function switchTab(tab, scrollToId) {
       activeTab = tab;
       document.getElementById('view-dashboard').classList.toggle('hidden', tab !== 'dashboard');
       document.getElementById('view-ledger').classList.toggle('hidden', tab !== 'ledger');
@@ -880,6 +1692,13 @@
       });
 
       renderAll();
+      if (scrollToId) {
+        const target = document.getElementById(scrollToId);
+        if (target) {
+          target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          return;
+        }
+      }
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
 
@@ -895,14 +1714,12 @@
       const summary = calculateYearSummary(state.currentYear);
       document.getElementById('table-year-label').textContent = `${state.currentYear}년`;
 
-      // KPI 1: Current Asset
       document.getElementById('kpi-current-asset').textContent = formatWon(summary.currentAsset);
       const diffFromBase = summary.currentAsset - summary.baseTotal;
       document.getElementById('kpi-current-diff').textContent = `기초 대비 ${formatSignedWon(diffFromBase)}`;
       document.getElementById('kpi-current-basis').textContent =
         summary.latestActualMonth > 0 ? `${summary.latestActualMonth}월 실제 반영` : '기초 자산 기준';
 
-      // KPI 2: Latest Month Change
       const refIdx = summary.latestActualMonth > 0 ? summary.latestActualMonth - 1 : 0;
       const refMonth = summary.months[refIdx];
       document.getElementById('kpi-latest-month-label').textContent =
@@ -914,23 +1731,17 @@
       document.getElementById('kpi-mom-rate').textContent =
         `전월 대비 ${refMonth.momRate >= 0 ? '+' : ''}${refMonth.momRate.toFixed(1)}%`;
 
-      // KPI 3: Year-End Asset
       document.getElementById('kpi-year-end-asset').textContent = formatWon(summary.yearEndAsset);
       document.getElementById('kpi-year-end-diff').textContent =
         `연간 ${formatSignedWon(summary.yearEndAsset - summary.baseTotal)} 예상`;
 
-      // KPI 4: Base Asset Total
       document.getElementById('kpi-base-asset').textContent = formatWon(summary.baseTotal);
       document.getElementById('kpi-base-count').textContent = `${state.baseAssets.length}개 항목`;
       document.getElementById('kpi-fixed-summary').textContent = `월 고정지출 ${formatWon(summary.fixedTotal)}`;
 
-      // Render Trend Chart
       renderTrendChart(summary);
-
-      // Render Base Asset Breakdown Chart
       renderBaseAssetChart(summary.baseTotal);
 
-      // Render Monthly Detail Table
       const tbody = document.getElementById('monthly-detail-tbody');
       let rowsHtml = '';
       for (const row of summary.months) {
@@ -954,7 +1765,7 @@
       tbody.querySelectorAll('tr[data-jump-month]').forEach((tr) => {
         tr.addEventListener('click', () => {
           state.selectedMonth = Number(tr.dataset.jumpMonth);
-          saveState();
+          persistLocalState();
           switchTab('ledger');
         });
       });
@@ -969,7 +1780,7 @@
 
       const labels = summary.months.map((m) => `${m.month}월`);
       const netData = summary.months.map((m) => m.net);
-      const lastActualIdx = summary.latestActualMonth - 1; // -1 if none
+      const lastActualIdx = summary.latestActualMonth - 1;
 
       const actualSeries = summary.months.map((m, i) => (i <= lastActualIdx ? m.endAsset : null));
       const forecastSeries = summary.months.map((m, i) => {
@@ -1172,17 +1983,14 @@
         (mInfo.net > 0 ? 'text-emerald-600' : mInfo.net < 0 ? 'text-rose-600' : 'text-slate-900');
       document.getElementById('ledger-end-asset').textContent = formatWon(mInfo.endAsset);
 
-      // Update default day
       const dayInput = document.getElementById('tx-day');
       if (!dayInput.value) {
         const today = new Date();
         dayInput.value = String(Math.min(today.getDate(), 28));
       }
 
-      // Update category select according to currentTxType
       syncTxCategoryOptions();
 
-      // Render Transaction List
       const filtered = txs
         .filter((tx) => currentTxFilter === 'all' || tx.type === currentTxFilter)
         .sort((a, b) => (Number(b.day) || 1) - (Number(a.day) || 1));
@@ -1235,7 +2043,6 @@
         });
       }
 
-      // Render Expense Donut Chart
       renderLedgerChart(txs);
     }
 
@@ -1307,9 +2114,10 @@
 
     // ==================== RENDER: SETTINGS ====================
     function renderSettings() {
+      renderSyncCard();
+
       const yd = ensureYear(state.currentYear);
 
-      // 1. Base Asset Categories
       const baseTotal = getBaseAssetTotal();
       document.getElementById('settings-total-base').textContent = formatWon(baseTotal);
 
@@ -1374,7 +2182,6 @@
         });
       });
 
-      // 2. Variable Budget & Salary Grid
       document.getElementById('monthly-var-budget').value = Number(state.monthlyVarBudget) || 0;
       const salaryGridEl = document.getElementById('salary-grid');
       let salarySum = 0;
@@ -1406,7 +2213,6 @@
         });
       });
 
-      // 3. Fixed Expenses
       const fixedTotal = getFixedExpenseTotal();
       document.getElementById('total-fixed-expense').textContent = formatWon(fixedTotal);
 
@@ -1449,33 +2255,269 @@
       btn.addEventListener('click', () => switchTab('settings'));
     });
 
+    document.getElementById('header-sync-btn').addEventListener('click', () => {
+      switchTab('settings', 'cloud-sync-card');
+    });
+
     document.getElementById('year-select').addEventListener('change', (e) => {
       state.currentYear = Number(e.target.value);
       ensureYear(state.currentYear);
-      saveState();
+      persistLocalState();
       renderAll();
     });
+
+    // Firebase Sync UI Events
+    document.getElementById('copy-rules-btn').addEventListener('click', () => {
+      const rulesText = document.getElementById('firestore-rules-code').textContent;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(rulesText)
+          .then(() => showToast('Firestore 보안 규칙을 복사했습니다.'))
+          .catch(() => showToast('복사에 실패했습니다. 직접 선택해 복사해 주세요.'));
+      } else {
+        showToast('직접 선택해 복사해 주세요.');
+      }
+    });
+
+    document.getElementById('fb-save-config-btn').addEventListener('click', () => {
+      const raw = document.getElementById('fb-config-input').value;
+      const result = parseFirebaseConfig(raw);
+      if (result.error) {
+        showToast(result.error);
+        return;
+      }
+      try {
+        localStorage.setItem(FB_CONFIG_KEY, JSON.stringify(result.config));
+        showToast('Firebase 설정을 저장했습니다. 다시 연결합니다...');
+        setTimeout(() => location.reload(), 450);
+      } catch (e) {
+        showToast('설정을 저장할 수 없습니다.');
+      }
+    });
+
+    document.getElementById('fb-cancel-edit-btn').addEventListener('click', () => {
+      isEditingFbConfig = false;
+      renderSyncCard();
+    });
+
+    document.getElementById('fb-edit-cfg-auth-btn').addEventListener('click', () => {
+      isEditingFbConfig = true;
+      document.getElementById('fb-config-input').value = fbConfigObj ? JSON.stringify(fbConfigObj, null, 2) : '';
+      renderSyncCard();
+    });
+
+    document.getElementById('fb-download-cfg-auth-btn').addEventListener('click', downloadFirebaseConfigFile);
+    document.getElementById('fb-download-cfg-active-btn').addEventListener('click', downloadFirebaseConfigFile);
+
+    function showAuthError(msg) {
+      const el = document.getElementById('fb-auth-error');
+      if (!msg) {
+        el.classList.add('hidden');
+        return;
+      }
+      el.textContent = msg;
+      el.classList.remove('hidden');
+    }
+
+    document.getElementById('fb-auth-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (!fbAuth) return;
+      showAuthError('');
+      const email = document.getElementById('fb-email').value.trim();
+      const pw = document.getElementById('fb-password').value;
+      const btn = document.getElementById('fb-signin-btn');
+      btn.disabled = true;
+      try {
+        await fbAuth.signInWithEmailAndPassword(email, pw);
+        document.getElementById('fb-password').value = '';
+        showToast('로그인되었습니다. 실시간 동기화를 시작합니다.');
+      } catch (err) {
+        showAuthError(translateFirebaseError(err));
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    document.getElementById('fb-signup-btn').addEventListener('click', async () => {
+      if (!fbAuth) return;
+      showAuthError('');
+      const email = document.getElementById('fb-email').value.trim();
+      const pw = document.getElementById('fb-password').value;
+      if (!email || pw.length < 6) {
+        showAuthError('이메일과 6자 이상의 비밀번호를 입력한 뒤 다시 눌러 주세요.');
+        return;
+      }
+      const btn = document.getElementById('fb-signup-btn');
+      btn.disabled = true;
+      try {
+        await fbAuth.createUserWithEmailAndPassword(email, pw);
+        document.getElementById('fb-password').value = '';
+        showToast('계정이 생성되었습니다! 실시간 동기화를 시작합니다.');
+      } catch (err) {
+        showAuthError(translateFirebaseError(err));
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    document.getElementById('fb-google-btn').addEventListener('click', async () => {
+      if (!fbAuth) return;
+      showAuthError('');
+      try {
+        const provider = new firebase.auth.GoogleAuthProvider();
+        await fbAuth.signInWithPopup(provider);
+        showToast('Google 계정으로 로그인되었습니다.');
+      } catch (err) {
+        showAuthError(translateFirebaseError(err));
+      }
+    });
+
+    document.getElementById('fb-reset-pw-btn').addEventListener('click', async () => {
+      if (!fbAuth) return;
+      showAuthError('');
+      const email = document.getElementById('fb-email').value.trim();
+      if (!email) {
+        showAuthError('재설정 메일을 받을 이메일을 먼저 입력해 주세요.');
+        return;
+      }
+      try {
+        await fbAuth.sendPasswordResetEmail(email);
+        showToast('비밀번호 재설정 메일을 보냈습니다. 메일함을 확인해 주세요.');
+      } catch (err) {
+        showAuthError(translateFirebaseError(err));
+      }
+    });
+
+    document.getElementById('fb-sync-now-btn').addEventListener('click', async () => {
+      if (!fbUser || !fbDb) return;
+      if (syncPausedForConflict) {
+        document.getElementById('sync-conflict-modal').classList.remove('hidden');
+        return;
+      }
+      const docRef = getUserDocRef();
+      if (syncMeta.pendingPush) {
+        await pushStateToCloud(true);
+        showToast('로컬 변경 사항을 클라우드에 저장했습니다.');
+        return;
+      }
+      setSyncStatus('connecting', '확인중', '동기화 확인 중...', '');
+      try {
+        const snap = await docRef.get();
+        if (!snap.exists) {
+          await pushStateToCloud(true);
+          showToast('현재 데이터를 클라우드에 업로드했습니다.');
+          return;
+        }
+        const data = snap.data() || {};
+        const remoteUpdatedAt = Number(data.updatedAt) || 0;
+        if (remoteUpdatedAt > (syncMeta.updatedAt || 0) && data.payload) {
+          applyRemoteState(JSON.parse(data.payload), remoteUpdatedAt, true);
+        } else {
+          syncMeta.lastSyncedAt = Date.now();
+          saveSyncMeta();
+          showToast('이미 최신 상태입니다.');
+        }
+        setSyncStatus('synced', '동기화', '실시간 동기화 중', '');
+        renderSyncCard();
+      } catch (err) {
+        setSyncStatus('error', '오류', '동기화 오류', translateFirebaseError(err));
+        renderSyncCard();
+      }
+    });
+
+    document.getElementById('fb-signout-btn').addEventListener('click', async () => {
+      if (!fbAuth) return;
+      if (!confirm('로그아웃할까요? (기기 내 저장된 데이터는 유지되지만 자동 동기화가 중단됩니다)')) return;
+      try {
+        await fbAuth.signOut();
+        showToast('로그아웃되었습니다.');
+      } catch (err) {
+        showToast('로그아웃 중 오류가 발생했습니다.');
+      }
+    });
+
+    document.getElementById('fb-disconnect-cfg-btn').addEventListener('click', async () => {
+      if (fbConfigSource === 'file') {
+        alert('이 설정은 배포된 firebase-config.js 파일에서 불러온 것입니다.\n프로젝트를 바꾸려면 firebase-config.js 파일을 수정해 다시 올리거나, 로그아웃 후 다른 계정으로 로그인하세요.');
+        return;
+      }
+      if (!confirm('이 기기에서 Firebase 프로젝트 연결을 해제할까요? (가계부 데이터와 클라우드 원본은 삭제되지 않습니다)')) return;
+      localStorage.removeItem(FB_CONFIG_KEY);
+      if (fbAuth && fbUser) {
+        try { await fbAuth.signOut(); } catch (e) {}
+      }
+      location.reload();
+    });
+
+    // Conflict Modal Events
+    document.getElementById('reopen-conflict-btn').addEventListener('click', () => {
+      document.getElementById('sync-conflict-modal').classList.remove('hidden');
+    });
+
+    document.getElementById('conflict-use-cloud-btn').addEventListener('click', () => {
+      if (!pendingRemoteSnapshot) return;
+      syncPausedForConflict = false;
+      applyRemoteState(pendingRemoteSnapshot.payloadObj, pendingRemoteSnapshot.updatedAt, false);
+      pendingRemoteSnapshot = null;
+      document.getElementById('sync-conflict-modal').classList.add('hidden');
+      document.getElementById('sync-conflict-banner').classList.add('hidden');
+      setSyncStatus('synced', '동기화', '실시간 동기화 중', '');
+      renderSyncCard();
+      showToast('클라우드 데이터를 불러왔습니다. 이제 실시간 동기화됩니다.');
+    });
+
+    document.getElementById('conflict-use-local-btn').addEventListener('click', async () => {
+      syncPausedForConflict = false;
+      pendingRemoteSnapshot = null;
+      syncMeta.updatedAt = Date.now();
+      syncMeta.pendingPush = true;
+      saveSyncMeta();
+      document.getElementById('sync-conflict-modal').classList.add('hidden');
+      document.getElementById('sync-conflict-banner').classList.add('hidden');
+      await pushStateToCloud(true);
+      showToast('이 기기 데이터를 클라우드에 반영했습니다.');
+    });
+
+    document.getElementById('conflict-later-btn').addEventListener('click', () => {
+      document.getElementById('sync-conflict-modal').classList.add('hidden');
+      showToast('자동 동기화가 일시 보류됩니다. 상단 배너에서 다시 선택할 수 있습니다.');
+    });
+
+    function exportBackupJson() {
+      const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      const todayStr = new Date().toISOString().slice(0, 10);
+      a.href = url;
+      a.download = `스마트자산관리_백업_${todayStr}.json`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      showToast('백업 파일을 다운로드했습니다.');
+    }
+
+    document.getElementById('conflict-backup-btn').addEventListener('click', exportBackupJson);
+    document.getElementById('export-json-btn').addEventListener('click', exportBackupJson);
 
     // Ledger month controls
     document.getElementById('prev-month-btn').addEventListener('click', () => {
       state.selectedMonth = state.selectedMonth > 1 ? state.selectedMonth - 1 : 12;
-      saveState();
+      persistLocalState();
       renderLedger();
     });
 
     document.getElementById('next-month-btn').addEventListener('click', () => {
       state.selectedMonth = state.selectedMonth < 12 ? state.selectedMonth + 1 : 1;
-      saveState();
+      persistLocalState();
       renderLedger();
     });
 
     document.getElementById('ledger-month-select').addEventListener('change', (e) => {
       state.selectedMonth = Number(e.target.value);
-      saveState();
+      persistLocalState();
       renderLedger();
     });
 
-    // Transaction type toggle
     document.querySelectorAll('.tx-type-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
         currentTxType = btn.dataset.txType;
@@ -1493,7 +2535,6 @@
       });
     });
 
-    // Transaction filter toggle
     document.querySelectorAll('.tx-filter-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
         currentTxFilter = btn.dataset.filter;
@@ -1507,7 +2548,6 @@
       });
     });
 
-    // Add Transaction Form
     document.getElementById('tx-form').addEventListener('submit', (e) => {
       e.preventDefault();
       const amount = Number(document.getElementById('tx-amount').value);
@@ -1539,7 +2579,6 @@
       showToast(`${m}월 가계부에 ${currentTxType === 'income' ? '수입' : '지출'}이 추가되었습니다.`);
     });
 
-    // Batch apply expected salary
     document.getElementById('apply-salary-btn').addEventListener('click', () => {
       const yd = ensureYear(state.currentYear);
       const m = state.selectedMonth;
@@ -1567,7 +2606,6 @@
       showToast(`${m}월 예상 봉급(${formatWon(pay)})을 추가했습니다.`);
     });
 
-    // Batch apply fixed expenses
     document.getElementById('apply-fixed-btn').addEventListener('click', () => {
       const yd = ensureYear(state.currentYear);
       const m = state.selectedMonth;
@@ -1601,7 +2639,6 @@
       showToast(`고정지출 ${added}건을 일괄 추가했습니다.`);
     });
 
-    // Add Base Asset Category
     document.getElementById('add-base-asset-form').addEventListener('submit', (e) => {
       e.preventDefault();
       const name = document.getElementById('new-asset-name').value.trim();
@@ -1622,7 +2659,6 @@
       showToast(`'${name}' 카테고리가 추가되었습니다.`);
     });
 
-    // Bulk salary update
     document.getElementById('bulk-salary-btn').addEventListener('click', () => {
       const val = Math.max(0, Number(document.getElementById('bulk-salary-input').value) || 0);
       const yd = ensureYear(state.currentYear);
@@ -1632,14 +2668,12 @@
       showToast(`${state.currentYear}년 전체 기본 월급이 적용되었습니다.`);
     });
 
-    // Monthly variable budget
     document.getElementById('monthly-var-budget').addEventListener('change', (e) => {
       state.monthlyVarBudget = Math.max(0, Number(e.target.value) || 0);
       saveState();
       showToast('월 예상 변동지출 예산이 저장되었습니다.');
     });
 
-    // Add Fixed Expense
     document.getElementById('add-fixed-form').addEventListener('submit', (e) => {
       e.preventDefault();
       const name = document.getElementById('fixed-name').value.trim();
@@ -1662,22 +2696,6 @@
       showToast(`고정지출 '${name}'이(가) 추가되었습니다.`);
     });
 
-    // Export JSON Backup
-    document.getElementById('export-json-btn').addEventListener('click', () => {
-      const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      const todayStr = new Date().toISOString().slice(0, 10);
-      a.href = url;
-      a.download = `스마트자산관리_백업_${todayStr}.json`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      URL.revokeObjectURL(url);
-      showToast('백업 파일을 다운로드했습니다.');
-    });
-
-    // Import JSON Backup
     document.getElementById('import-json-input').addEventListener('change', (e) => {
       const file = e.target.files[0];
       if (!file) return;
@@ -1689,6 +2707,7 @@
             throw new Error('Invalid format');
           }
           state = parsed;
+          ensureYear(state.currentYear || 2026);
           saveState();
           renderAll();
           showToast('백업 데이터를 복원했습니다.');
@@ -1700,7 +2719,6 @@
       e.target.value = '';
     });
 
-    // Clear ledger transactions only
     document.getElementById('clear-empty-btn').addEventListener('click', () => {
       if (!confirm(`${state.currentYear}년 가계부 거래 내역만 모두 비울까요? (기초 자산·봉급표·고정지출은 유지됩니다)`)) return;
       const yd = ensureYear(state.currentYear);
@@ -1710,7 +2728,6 @@
       showToast(`${state.currentYear}년 가계부 내역을 비웠습니다.`);
     });
 
-    // Reset to sample data
     document.getElementById('reset-sample-btn').addEventListener('click', () => {
       if (!confirm('모든 데이터를 초기 샘플 상태로 되돌릴까요?')) return;
       state = getDefaultState();
@@ -1751,8 +2768,9 @@
       document.getElementById('pwa-install-banner').classList.add('hidden');
     });
 
-    // Initial render
+    // Initial boot
     switchTab('dashboard');
+    initFirebaseSync();
   </script>
 </body>
 </html>

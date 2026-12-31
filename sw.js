@@ -1,13 +1,23 @@
-const CACHE_NAME = 'smart-asset-pwa-v1';
+const CACHE_NAME = 'smart-asset-pwa-v2';
 const APP_SHELL = [
   './',
   './index.html',
   './manifest.json',
+  './firebase-config.js',
   './icon-192.png',
   './icon-512.png',
   './icon-512-maskable.png',
   './apple-touch-icon.png'
 ];
+
+// Only cache static CDN libraries/fonts. Never intercept live Firestore or Auth endpoints!
+const STATIC_CDN_HOSTS = new Set([
+  'cdn.jsdelivr.net',
+  'cdn.tailwindcss.com',
+  'www.gstatic.com',
+  'fonts.googleapis.com',
+  'fonts.gstatic.com'
+]);
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -36,7 +46,7 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(req.url);
   const isSameOrigin = url.origin === self.location.origin;
 
-  // For same-origin app shell: network-first with cache fallback so updates apply immediately
+  // Same-origin app shell & firebase-config.js: network-first with cache fallback
   if (isSameOrigin) {
     event.respondWith(
       fetch(req)
@@ -52,7 +62,12 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // For CDN assets (Tailwind, Chart.js, Fonts): stale-while-revalidate for fast offline support
+  // Live Firebase Auth / Firestore / Google APIs must always go straight to network
+  if (!STATIC_CDN_HOSTS.has(url.hostname)) {
+    return;
+  }
+
+  // Static CDN assets (Tailwind, Chart.js, Pretendard, Firebase SDK JS): stale-while-revalidate
   event.respondWith(
     caches.match(req).then((cached) => {
       const fetchPromise = fetch(req)

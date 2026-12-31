@@ -1,7 +1,7 @@
 {
   "name": "스마트 자산관리",
   "short_name": "자산관리",
-  "description": "월별 가계부와 예상 봉급표·고정지출 기반 총 자산 추이 관리 앱",
+  "description": "PC·스마트폰 실시간 자동 동기화를 지원하는 월별 가계부 및 총 자산 관리 앱",
   "lang": "ko-KR",
   "start_url": "./index.html",
   "scope": "./",
