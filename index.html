@@ -6,7 +6,7 @@
   <title>스마트 자산관리</title>
 
   <!-- PWA Meta Tags -->
-  <meta name="description" content="PC·스마트폰 실시간 자동 동기화를 지원하는 월별 가계부 및 총 자산 관리 앱" />
+  <meta name="description" content="고정지출·기초자산 자동 연동 및 PC·스마트폰 실시간 동기화를 지원하는 월별 가계부·자산 관리 앱" />
   <meta name="theme-color" content="#2563EB" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -301,17 +301,22 @@
         </div>
 
         <div class="card p-4 md:p-5 flex flex-col">
-          <div class="flex items-center justify-between mb-3">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
             <div>
               <h2 class="text-[15px] md:text-[16px] font-bold text-slate-900">기초 자산 구성</h2>
-              <p class="text-xs text-slate-500 mt-0.5">카테고리별 비중(%)</p>
+              <p class="text-xs text-slate-500 mt-0.5" id="base-chart-subtitle">카테고리별 누적 잔액 및 비중(%)</p>
             </div>
             <button data-goto-settings="true" class="text-xs font-semibold text-blue-600 hover:text-blue-700 bg-blue-50 px-2.5 py-1.5 rounded-lg transition">편집</button>
           </div>
-          <div class="relative h-[175px] w-full shrink-0">
+          <div class="grid grid-cols-3 bg-slate-100 p-0.5 rounded-xl text-[11px] font-semibold mb-3">
+            <button type="button" data-asset-mode="current" class="asset-mode-btn py-1.5 rounded-lg bg-white text-slate-900 shadow-sm">현재 반영</button>
+            <button type="button" data-asset-mode="base" class="asset-mode-btn py-1.5 rounded-lg text-slate-500">초기</button>
+            <button type="button" data-asset-mode="yearEnd" class="asset-mode-btn py-1.5 rounded-lg text-slate-500">12월 예상</button>
+          </div>
+          <div class="relative h-[165px] w-full shrink-0">
             <canvas id="base-asset-chart"></canvas>
           </div>
-          <div id="base-asset-legend" class="mt-3 space-y-1.5 overflow-y-auto max-h-[160px] pr-1"></div>
+          <div id="base-asset-legend" class="mt-3 space-y-1.5 overflow-y-auto max-h-[155px] pr-1"></div>
         </div>
       </div>
 
@@ -325,18 +330,37 @@
           <span class="text-xs font-semibold text-slate-500 tabular" id="table-year-label">2026년</span>
         </div>
         <div class="overflow-x-auto">
-          <table class="w-full text-left border-collapse min-w-[560px]">
+          <table class="w-full text-left border-collapse min-w-[700px]">
             <thead>
               <tr class="bg-slate-50/80 text-[12px] font-semibold text-slate-500 border-b border-slate-100">
                 <th class="py-3 px-4">월</th>
                 <th class="py-3 px-3">구분</th>
                 <th class="py-3 px-3 text-right">수입</th>
-                <th class="py-3 px-3 text-right">지출</th>
-                <th class="py-3 px-3 text-right">월 순증감</th>
+                <th class="py-3 px-3 text-right">소비지출</th>
+                <th class="py-3 px-3 text-right">자산적립</th>
+                <th class="py-3 px-3 text-right">현금변동</th>
+                <th class="py-3 px-3 text-right">총 순증감</th>
                 <th class="py-3 px-4 text-right">월말 총 자산</th>
               </tr>
             </thead>
             <tbody id="monthly-detail-tbody" class="divide-y divide-slate-100 text-[13px]"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Monthly Base Asset Category Matrix -->
+      <div class="card overflow-hidden">
+        <div class="px-4 md:px-5 py-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-[15px] md:text-[16px] font-bold text-slate-900">월별 기초 자산 카테고리 누적 현황</h2>
+            <p class="text-xs text-slate-500 mt-0.5">고정지출로 연결된 적금·청약·보험·주식·ISA 등은 매월 누적되고, 나머지 순증감은 현금에 반영됩니다.</p>
+          </div>
+          <span class="text-[11px] font-semibold text-slate-400">단위: 원(만원 축약 · 칸 위에 마우스를 올리면 정확한 금액)</span>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse min-w-[720px]">
+            <thead id="monthly-asset-matrix-thead"></thead>
+            <tbody id="monthly-asset-matrix-tbody" class="divide-y divide-slate-100 text-[12px]"></tbody>
           </table>
         </div>
       </div>
@@ -378,32 +402,37 @@
               + 예상 봉급 반영
             </button>
             <button id="apply-fixed-btn" class="text-xs font-semibold px-3 py-2 rounded-xl bg-blue-50 text-blue-700 hover:bg-blue-100 active:scale-95 transition">
-              + 고정지출 일괄 추가
+              + 고정지출·적립 일괄 추가
             </button>
           </div>
         </div>
 
-        <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
+        <div class="grid grid-cols-2 lg:grid-cols-5 gap-3">
           <div class="bg-emerald-50/70 rounded-2xl p-3.5">
             <p class="text-[11px] font-semibold text-emerald-700">이번 달 수입</p>
-            <p class="text-[17px] md:text-[18px] font-extrabold text-emerald-700 tabular mt-0.5" id="ledger-sum-income">0원</p>
+            <p class="text-[17px] font-extrabold text-emerald-700 tabular mt-0.5" id="ledger-sum-income">0원</p>
           </div>
           <div class="bg-rose-50/70 rounded-2xl p-3.5">
-            <p class="text-[11px] font-semibold text-rose-600">이번 달 지출</p>
-            <p class="text-[17px] md:text-[18px] font-extrabold text-rose-600 tabular mt-0.5" id="ledger-sum-expense">0원</p>
+            <p class="text-[11px] font-semibold text-rose-600">소비성 지출</p>
+            <p class="text-[17px] font-extrabold text-rose-600 tabular mt-0.5" id="ledger-sum-expense">0원</p>
+          </div>
+          <div class="bg-indigo-50/70 rounded-2xl p-3.5">
+            <p class="text-[11px] font-semibold text-indigo-700">자산 적립 (기초자산↑)</p>
+            <p class="text-[17px] font-extrabold text-indigo-700 tabular mt-0.5" id="ledger-sum-savings">0원</p>
           </div>
           <div class="bg-slate-50 rounded-2xl p-3.5">
-            <p class="text-[11px] font-semibold text-slate-600">월 순증감 (+/-)</p>
-            <p class="text-[17px] md:text-[18px] font-extrabold tabular mt-0.5" id="ledger-sum-net">0원</p>
+            <p class="text-[11px] font-semibold text-slate-600">현금 순증감 (현금 반영)</p>
+            <p class="text-[17px] font-extrabold tabular mt-0.5" id="ledger-sum-net">0원</p>
           </div>
-          <div class="bg-blue-50/70 rounded-2xl p-3.5">
+          <div class="bg-blue-50/70 rounded-2xl p-3.5 col-span-2 lg:col-span-1">
             <p class="text-[11px] font-semibold text-blue-700">월말 반영 총 자산</p>
-            <p class="text-[17px] md:text-[18px] font-extrabold text-blue-700 tabular mt-0.5" id="ledger-end-asset">0원</p>
+            <p class="text-[17px] font-extrabold text-blue-700 tabular mt-0.5" id="ledger-end-asset">0원</p>
+            <p class="text-[11px] text-blue-600 tabular mt-0.5" id="ledger-total-net-note">총 순증감 +0원</p>
           </div>
         </div>
 
         <p id="ledger-forecast-note" class="hidden mt-3 text-xs text-indigo-600 bg-indigo-50 rounded-xl px-3.5 py-2.5 leading-relaxed">
-          아직 기록된 가계부 내역이 없어 <strong>예상 봉급·고정지출·생활비 예산</strong>이 대시보드에 임시 반영 중입니다. 내역을 1건 이상 입력하면 <strong>실제 반영</strong>으로 자동 전환됩니다.
+          아직 기록된 가계부 내역이 없어 <strong>예상 봉급·소비 고정지출·생활비 예산·자산 적립</strong>이 대시보드에 임시 반영 중입니다. 내역을 1건 이상 입력하면 <strong>실제 반영</strong>으로 자동 전환됩니다.
         </p>
       </div>
 
@@ -431,6 +460,7 @@
                 <input id="tx-day" type="number" inputmode="numeric" min="1" max="31" required class="w-full px-3 py-3 rounded-xl border border-slate-200 focus:border-blue-500 outline-none text-sm font-medium tabular" />
               </div>
             </div>
+            <p id="tx-asset-link-hint" class="hidden text-[11px] font-semibold text-blue-600 bg-blue-50 rounded-xl px-3 py-2"></p>
 
             <div>
               <label for="tx-memo" class="block text-xs font-semibold text-slate-600 mb-1">내용 / 메모</label>
@@ -443,10 +473,10 @@
           </form>
 
           <div class="pt-3 border-t border-slate-100">
-            <h3 class="text-xs font-bold text-slate-500 mb-2">카테고리별 지출 비중</h3>
+            <h3 class="text-xs font-bold text-slate-500 mb-2">카테고리별 소비성 지출 비중</h3>
             <div class="relative h-[180px] w-full flex items-center justify-center">
               <canvas id="ledger-expense-chart"></canvas>
-              <p id="ledger-chart-empty" class="hidden absolute text-xs text-slate-400">지출 내역을 추가하면 차트가 표시됩니다.</p>
+              <p id="ledger-chart-empty" class="hidden absolute text-xs text-slate-400">소비성 지출 내역을 추가하면 차트가 표시됩니다.</p>
             </div>
           </div>
         </div>
@@ -457,7 +487,8 @@
             <div class="flex items-center bg-slate-100 p-0.5 rounded-xl text-xs font-semibold">
               <button data-filter="all" class="tx-filter-btn px-2.5 py-1.5 rounded-lg bg-white text-slate-900 shadow-sm">전체</button>
               <button data-filter="income" class="tx-filter-btn px-2.5 py-1.5 rounded-lg text-slate-500">수입</button>
-              <button data-filter="expense" class="tx-filter-btn px-2.5 py-1.5 rounded-lg text-slate-500">지출</button>
+              <button data-filter="expense" class="tx-filter-btn px-2.5 py-1.5 rounded-lg text-slate-500">소비</button>
+              <button data-filter="transfer" class="tx-filter-btn px-2.5 py-1.5 rounded-lg text-slate-500">적립</button>
             </div>
           </div>
 
@@ -625,9 +656,14 @@ service cloud.firestore {
             <p class="text-xs text-slate-500 mt-0.5">현금·적금·청약·보험·주식·ISA 외에 원하는 항목을 자유롭게 추가할 수 있습니다.</p>
           </div>
           <div class="text-right">
-            <span class="text-[11px] font-semibold text-slate-500 block">합계 기초 자산</span>
+            <span class="text-[11px] font-semibold text-slate-500 block">합계 기초 자산 (초기)</span>
             <span class="text-[18px] font-extrabold text-blue-600 tabular" id="settings-total-base">0원</span>
           </div>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-2 bg-blue-50/60 border border-blue-100 rounded-2xl px-3.5 py-2.5 mb-3">
+          <span class="text-xs font-semibold text-blue-800">고정지출·적립을 제외한 월 순증감(현금 변동) 반영 카테고리</span>
+          <select id="cash-asset-select" class="px-2.5 py-1.5 rounded-lg border border-blue-200 bg-white text-xs font-bold text-blue-700 outline-none"></select>
         </div>
 
         <div id="base-asset-list" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 mb-4"></div>
@@ -685,37 +721,41 @@ service cloud.firestore {
 
       <!-- Fixed Expenses -->
       <div class="card p-4 md:p-5">
-        <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+        <div class="flex flex-wrap items-start justify-between gap-3 mb-4">
           <div>
             <h2 class="text-[16px] font-bold text-slate-900">고정지출 항목 관리</h2>
-            <p class="text-xs text-slate-500 mt-0.5">월세·통신비·구독료 등 매달 반복되는 지출입니다.</p>
+            <p class="text-xs text-slate-500 mt-0.5">적금·청약·보험·주식·ISA 등 기초 자산 카테고리를 입력·선택하면 매월 해당 자산이 자동 증가합니다.</p>
           </div>
-          <div class="text-right">
-            <span class="text-[11px] font-semibold text-slate-500 block">월 고정지출 합계</span>
-            <span class="text-[17px] font-extrabold text-rose-600 tabular" id="total-fixed-expense">0원</span>
+          <div class="flex flex-wrap gap-3 text-right">
+            <div>
+              <span class="text-[11px] font-semibold text-blue-600 block">월 자산 적립</span>
+              <span class="text-[15px] font-extrabold text-blue-600 tabular" id="total-fixed-asset">0원</span>
+            </div>
+            <div>
+              <span class="text-[11px] font-semibold text-rose-500 block">월 소비 고정</span>
+              <span class="text-[15px] font-extrabold text-rose-600 tabular" id="total-fixed-general">0원</span>
+            </div>
+            <div>
+              <span class="text-[11px] font-semibold text-slate-500 block">총 고정출금</span>
+              <span class="text-[15px] font-extrabold text-slate-900 tabular" id="total-fixed-expense">0원</span>
+            </div>
           </div>
         </div>
 
         <div id="fixed-expense-list" class="space-y-2 mb-4"></div>
 
         <form id="add-fixed-form" class="bg-slate-50 rounded-2xl p-3.5 grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end">
-          <div class="sm:col-span-4">
+          <div class="sm:col-span-3">
             <label for="fixed-name" class="block text-[11px] font-semibold text-slate-600 mb-1">항목명</label>
-            <input id="fixed-name" type="text" maxlength="25" required placeholder="예: 월세, 넷플릭스" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 bg-white text-sm outline-none focus:border-blue-500" />
+            <input id="fixed-name" type="text" maxlength="25" required placeholder="예: 적금, 주택청약, 월세" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 bg-white text-sm outline-none focus:border-blue-500" />
           </div>
           <div class="sm:col-span-3">
             <label for="fixed-amount" class="block text-[11px] font-semibold text-slate-600 mb-1">금액 (원)</label>
-            <input id="fixed-amount" type="number" inputmode="numeric" min="1" step="100" required placeholder="예: 550000" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 bg-white text-sm font-semibold tabular outline-none focus:border-blue-500" />
+            <input id="fixed-amount" type="number" inputmode="numeric" min="1" step="100" required placeholder="예: 300000" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 bg-white text-sm font-semibold tabular outline-none focus:border-blue-500" />
           </div>
-          <div class="sm:col-span-2">
-            <label for="fixed-category" class="block text-[11px] font-semibold text-slate-600 mb-1">분류</label>
-            <select id="fixed-category" class="w-full px-2.5 py-2.5 rounded-xl border border-slate-200 bg-white text-sm outline-none">
-              <option value="주거/통신">주거/통신</option>
-              <option value="보험/금융">보험/금융</option>
-              <option value="구독/문화">구독/문화</option>
-              <option value="교통">교통</option>
-              <option value="기타지출">기타지출</option>
-            </select>
+          <div class="sm:col-span-3">
+            <label for="fixed-category" class="block text-[11px] font-semibold text-slate-600 mb-1">분류 / 기초 자산 연동</label>
+            <select id="fixed-category" class="w-full px-2.5 py-2.5 rounded-xl border border-slate-200 bg-white text-sm outline-none"></select>
           </div>
           <div class="sm:col-span-1">
             <label for="fixed-day" class="block text-[11px] font-semibold text-slate-600 mb-1">결제일</label>
@@ -724,6 +764,7 @@ service cloud.firestore {
           <div class="sm:col-span-2">
             <button type="submit" class="w-full py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-bold active:scale-95 transition">+ 추가</button>
           </div>
+          <p id="fixed-auto-match-hint" class="hidden sm:col-span-12 text-[11px] font-semibold text-blue-600 bg-blue-50 rounded-xl px-3 py-2"></p>
         </form>
       </div>
 
@@ -883,10 +924,14 @@ service cloud.firestore {
       }
 
       const fixedExpenses = [
-        { id: 'fx_rent', name: '월세 및 관리비', amount: 650000, category: '주거/통신', day: 25 },
-        { id: 'fx_phone', name: '휴대폰/인터넷', amount: 65000, category: '주거/통신', day: 21 },
-        { id: 'fx_ins', name: '실손/종합보험', amount: 145000, category: '보험/금융', day: 15 },
-        { id: 'fx_sub', name: '구독 서비스(OTT·음악)', amount: 28000, category: '구독/문화', day: 10 }
+        { id: 'fx_rent', name: '월세 및 관리비', amount: 650000, category: '주거/통신', day: 25, linkedAssetId: null },
+        { id: 'fx_phone', name: '휴대폰/인터넷', amount: 65000, category: '주거/통신', day: 21, linkedAssetId: null },
+        { id: 'fx_sub', name: '구독 서비스(OTT·음악)', amount: 28000, category: '구독/문화', day: 10, linkedAssetId: null },
+        { id: 'fx_saving', name: '정기 적금', amount: 300000, category: '적금', day: 25, linkedAssetId: 'ba_saving', prevCategory: '보험/금융' },
+        { id: 'fx_housing', name: '주택청약 저축', amount: 100000, category: '청약', day: 20, linkedAssetId: 'ba_housing', prevCategory: '보험/금융' },
+        { id: 'fx_ins', name: '실손/종합보험', amount: 145000, category: '보험', day: 15, linkedAssetId: 'ba_insurance', prevCategory: '보험/금융' },
+        { id: 'fx_stock', name: '미국주식 적립식', amount: 250000, category: '주식', day: 10, linkedAssetId: 'ba_stock', prevCategory: '보험/금융' },
+        { id: 'fx_isa', name: 'ISA 자동이체', amount: 200000, category: 'ISA', day: 28, linkedAssetId: 'ba_isa', prevCategory: '보험/금융' }
       ];
 
       const tx2026 = {};
@@ -894,13 +939,17 @@ service cloud.firestore {
       for (let m = 1; m <= 10; m++) {
         const list = [
           { id: createId('tx'), type: 'income', category: '급여', amount: salary2026[m], day: 25, memo: m === 2 || m === 9 ? `${m}월 급여 및 명절 상여` : m === 7 ? '7월 급여 및 휴가비' : `${m}월 급여` },
-          { id: createId('tx'), type: 'expense', category: '주거/통신', amount: 650000, day: 25, memo: '월세 및 관리비' },
-          { id: createId('tx'), type: 'expense', category: '주거/통신', amount: 65000, day: 21, memo: '휴대폰/인터넷' },
-          { id: createId('tx'), type: 'expense', category: '보험/금융', amount: 145000, day: 15, memo: '실손/종합보험' },
-          { id: createId('tx'), type: 'expense', category: '구독/문화', amount: 28000, day: 10, memo: '구독 서비스(OTT·음악)' },
-          { id: createId('tx'), type: 'expense', category: '식비', amount: Math.round(sampleLiving[m - 1] * 0.55 / 1000) * 1000, day: 18, memo: '식비 및 장보기' },
-          { id: createId('tx'), type: 'expense', category: '쇼핑/생활', amount: Math.round(sampleLiving[m - 1] * 0.30 / 1000) * 1000, day: 12, memo: '생활용품/쇼핑' },
-          { id: createId('tx'), type: 'expense', category: '교통', amount: Math.round(sampleLiving[m - 1] * 0.15 / 1000) * 1000, day: 27, memo: '대중교통/택시' }
+          { id: createId('tx'), type: 'expense', category: '주거/통신', amount: 650000, day: 25, memo: '월세 및 관리비', linkedAssetId: null, fromFixedId: 'fx_rent' },
+          { id: createId('tx'), type: 'expense', category: '주거/통신', amount: 65000, day: 21, memo: '휴대폰/인터넷', linkedAssetId: null, fromFixedId: 'fx_phone' },
+          { id: createId('tx'), type: 'expense', category: '구독/문화', amount: 28000, day: 10, memo: '구독 서비스(OTT·음악)', linkedAssetId: null, fromFixedId: 'fx_sub' },
+          { id: createId('tx'), type: 'expense', category: '적금', amount: 300000, day: 25, memo: '정기 적금', linkedAssetId: 'ba_saving', fromFixedId: 'fx_saving' },
+          { id: createId('tx'), type: 'expense', category: '청약', amount: 100000, day: 20, memo: '주택청약 저축', linkedAssetId: 'ba_housing', fromFixedId: 'fx_housing' },
+          { id: createId('tx'), type: 'expense', category: '보험', amount: 145000, day: 15, memo: '실손/종합보험', linkedAssetId: 'ba_insurance', fromFixedId: 'fx_ins' },
+          { id: createId('tx'), type: 'expense', category: '주식', amount: 250000, day: 10, memo: '미국주식 적립식', linkedAssetId: 'ba_stock', fromFixedId: 'fx_stock' },
+          { id: createId('tx'), type: 'expense', category: 'ISA', amount: 200000, day: 28, memo: 'ISA 자동이체', linkedAssetId: 'ba_isa', fromFixedId: 'fx_isa' },
+          { id: createId('tx'), type: 'expense', category: '식비', amount: Math.round(sampleLiving[m - 1] * 0.55 / 1000) * 1000, day: 18, memo: '식비 및 장보기', linkedAssetId: null },
+          { id: createId('tx'), type: 'expense', category: '쇼핑/생활', amount: Math.round(sampleLiving[m - 1] * 0.30 / 1000) * 1000, day: 12, memo: '생활용품/쇼핑', linkedAssetId: null },
+          { id: createId('tx'), type: 'expense', category: '교통', amount: Math.round(sampleLiving[m - 1] * 0.15 / 1000) * 1000, day: 27, memo: '대중교통/택시', linkedAssetId: null }
         ];
         if (m % 3 === 0) {
           list.push({ id: createId('tx'), type: 'income', category: '배당/이자', amount: 85000, day: 28, memo: '분기 배당금 및 예금 이자' });
@@ -912,6 +961,7 @@ service cloud.firestore {
         currentYear: 2026,
         selectedMonth: 10,
         baseAssets: baseCategories,
+        cashAssetId: 'ba_cash',
         monthlyVarBudget: 850000,
         fixedExpenses,
         years: {
@@ -931,6 +981,8 @@ service cloud.firestore {
     let activeTab = 'dashboard';
     let currentTxType = 'expense';
     let currentTxFilter = 'all';
+    let assetChartMode = 'current'; // 'current' | 'base' | 'yearEnd'
+    let fixedCategoryManuallyChanged = false;
     let trendChart = null;
     let baseChart = null;
     let ledgerChart = null;
@@ -1023,6 +1075,7 @@ service cloud.firestore {
     function extractSyncablePayload(src) {
       return {
         baseAssets: Array.isArray(src.baseAssets) ? src.baseAssets : [],
+        cashAssetId: src.cashAssetId || null,
         monthlyVarBudget: Number(src.monthlyVarBudget) || 0,
         fixedExpenses: Array.isArray(src.fixedExpenses) ? src.fixedExpenses : [],
         years: src.years && typeof src.years === 'object' ? src.years : {}
@@ -1064,8 +1117,92 @@ service cloud.firestore {
       return state.baseAssets.reduce((sum, item) => sum + (Number(item.amount) || 0), 0);
     }
 
+    function getCashAsset() {
+      if (!Array.isArray(state.baseAssets) || !state.baseAssets.length) return null;
+      if (state.cashAssetId) {
+        const byId = state.baseAssets.find((a) => a.id === state.cashAssetId);
+        if (byId) return byId;
+      }
+      return (
+        state.baseAssets.find((a) => a.id === 'ba_cash') ||
+        state.baseAssets.find((a) => String(a.name || '').trim() === '현금') ||
+        state.baseAssets.find((a) => /현금/.test(String(a.name || ''))) ||
+        state.baseAssets[0]
+      );
+    }
+
+    function getLinkableAssets() {
+      const cash = getCashAsset();
+      return state.baseAssets.filter((a) => !cash || a.id !== cash.id);
+    }
+
+    function autoMatchBaseAssetByText(text) {
+      const raw = String(text || '').trim().toLowerCase();
+      if (!raw) return null;
+      const candidates = getLinkableAssets()
+        .filter((a) => String(a.name || '').trim().length > 0)
+        .sort((a, b) => String(b.name).length - String(a.name).length);
+      return candidates.find((a) => raw.includes(String(a.name).trim().toLowerCase())) || null;
+    }
+
+    function resolveLinkedAssetForFixed(fx) {
+      if (!fx || fx.linkedAssetId === null) return null;
+      const linkable = getLinkableAssets();
+      if (typeof fx.linkedAssetId === 'string' && fx.linkedAssetId.length > 0) {
+        const byId = linkable.find((a) => a.id === fx.linkedAssetId);
+        if (byId) return byId;
+        return null;
+      }
+      if (fx.linkedAssetId === undefined) {
+        const cat = String(fx.category || '').trim().toLowerCase();
+        const exactCat = linkable.find((a) => String(a.name || '').trim().toLowerCase() === cat);
+        if (exactCat) return exactCat;
+        return autoMatchBaseAssetByText(fx.name);
+      }
+      return null;
+    }
+
+    function resolveLinkedAssetForTx(tx) {
+      if (!tx || tx.type !== 'expense' || tx.linkedAssetId === null) return null;
+      const linkable = getLinkableAssets();
+      if (typeof tx.linkedAssetId === 'string' && tx.linkedAssetId.length > 0) {
+        const byId = linkable.find((a) => a.id === tx.linkedAssetId);
+        if (byId) return byId;
+        return null;
+      }
+      if (tx.fromFixedId) {
+        const fx = state.fixedExpenses.find((f) => f.id === tx.fromFixedId);
+        if (fx) return resolveLinkedAssetForFixed(fx);
+      }
+      if (tx.linkedAssetId === undefined) {
+        const cat = String(tx.category || '').trim().toLowerCase();
+        const exactCat = linkable.find((a) => String(a.name || '').trim().toLowerCase() === cat);
+        if (exactCat) return exactCat;
+        const fxByName = state.fixedExpenses.find((f) => f.name === tx.memo);
+        if (fxByName) return resolveLinkedAssetForFixed(fxByName);
+      }
+      return null;
+    }
+
+    function getFixedExpenseBreakdown() {
+      let assetTotal = 0;
+      let generalTotal = 0;
+      const byAssetId = {};
+      for (const fx of state.fixedExpenses) {
+        const amt = Number(fx.amount) || 0;
+        const target = resolveLinkedAssetForFixed(fx);
+        if (target) {
+          assetTotal += amt;
+          byAssetId[target.id] = (byAssetId[target.id] || 0) + amt;
+        } else {
+          generalTotal += amt;
+        }
+      }
+      return { assetTotal, generalTotal, total: assetTotal + generalTotal, byAssetId };
+    }
+
     function getFixedExpenseTotal() {
-      return state.fixedExpenses.reduce((sum, item) => sum + (Number(item.amount) || 0), 0);
+      return getFixedExpenseBreakdown().total;
     }
 
     function formatWon(num) {
@@ -1438,6 +1575,7 @@ window.FIREBASE_CONFIG = ${JSON.stringify(fbConfigObj, null, 2)};
         currentYear: keepYear,
         selectedMonth: keepMonth,
         baseAssets: Array.isArray(remotePayload.baseAssets) ? remotePayload.baseAssets : [],
+        cashAssetId: remotePayload.cashAssetId || null,
         monthlyVarBudget: Number(remotePayload.monthlyVarBudget) || 0,
         fixedExpenses: Array.isArray(remotePayload.fixedExpenses) ? remotePayload.fixedExpenses : [],
         years: remotePayload.years && typeof remotePayload.years === 'object' ? remotePayload.years : {}
@@ -1615,11 +1753,18 @@ window.FIREBASE_CONFIG = ${JSON.stringify(fbConfigObj, null, 2)};
     // ==================== CALCULATION ENGINE ====================
     function calculateYearSummary(year) {
       const yd = ensureYear(year);
+      const cashAsset = getCashAsset();
+      const baseBalances = {};
+      for (const item of state.baseAssets) {
+        baseBalances[item.id] = Number(item.amount) || 0;
+      }
+
       const baseTotal = getBaseAssetTotal();
-      const fixedTotal = getFixedExpenseTotal();
+      const fixedBreak = getFixedExpenseBreakdown();
       const varBudget = Number(state.monthlyVarBudget) || 0;
 
       const months = [];
+      const runningBalances = { ...baseBalances };
       let runningAsset = baseTotal;
       let latestActualMonth = 0;
 
@@ -1627,33 +1772,65 @@ window.FIREBASE_CONFIG = ${JSON.stringify(fbConfigObj, null, 2)};
         const txs = Array.isArray(yd.transactions[m]) ? yd.transactions[m] : [];
         const isActual = txs.length > 0;
         let income = 0;
-        let expense = 0;
+        let consumptionExpense = 0;
+        let assetSavingsTotal = 0;
+        const assetTransfers = {};
 
         if (isActual) {
           latestActualMonth = m;
           for (const tx of txs) {
             const amt = Number(tx.amount) || 0;
-            if (tx.type === 'income') income += amt;
-            else expense += amt;
+            if (tx.type === 'income') {
+              income += amt;
+            } else {
+              const target = resolveLinkedAssetForTx(tx);
+              if (target) {
+                assetSavingsTotal += amt;
+                assetTransfers[target.id] = (assetTransfers[target.id] || 0) + amt;
+              } else {
+                consumptionExpense += amt;
+              }
+            }
           }
         } else {
           income = Number(yd.expectedSalaries[m]) || 0;
-          expense = fixedTotal + varBudget;
+          consumptionExpense = fixedBreak.generalTotal + varBudget;
+          assetSavingsTotal = fixedBreak.assetTotal;
+          for (const [assetId, amt] of Object.entries(fixedBreak.byAssetId)) {
+            assetTransfers[assetId] = amt;
+          }
         }
 
-        const net = income - expense;
+        const totalOutflow = consumptionExpense + assetSavingsTotal;
+        const cashDelta = income - totalOutflow;
+        const net = cashDelta + assetSavingsTotal; // === income - consumptionExpense
+
         const prevAsset = runningAsset;
-        runningAsset += net;
+        if (cashAsset) {
+          runningBalances[cashAsset.id] = (runningBalances[cashAsset.id] || 0) + cashDelta;
+        }
+        for (const [assetId, amt] of Object.entries(assetTransfers)) {
+          runningBalances[assetId] = (runningBalances[assetId] || 0) + amt;
+        }
+
+        const endBalances = { ...runningBalances };
+        const endAsset = Object.values(endBalances).reduce((s, v) => s + (Number(v) || 0), 0);
+        runningAsset = endAsset;
         const momRate = prevAsset !== 0 ? (net / prevAsset) * 100 : 0;
 
         months.push({
           month: m,
           isActual,
           income,
-          expense,
+          expense: totalOutflow,
+          consumptionExpense,
+          assetSavingsTotal,
+          cashDelta,
           net,
+          assetTransfers,
+          endBalances,
           prevAsset,
-          endAsset: runningAsset,
+          endAsset,
           momRate,
           txCount: txs.length
         });
@@ -1661,13 +1838,20 @@ window.FIREBASE_CONFIG = ${JSON.stringify(fbConfigObj, null, 2)};
 
       return {
         year,
+        cashAsset,
+        baseBalances,
         baseTotal,
-        fixedTotal,
+        fixedTotal: fixedBreak.total,
+        fixedAssetTotal: fixedBreak.assetTotal,
+        fixedGeneralTotal: fixedBreak.generalTotal,
+        fixedByAssetId: fixedBreak.byAssetId,
         varBudget,
         months,
         latestActualMonth,
         currentAsset: latestActualMonth > 0 ? months[latestActualMonth - 1].endAsset : baseTotal,
-        yearEndAsset: months[11].endAsset
+        currentBalances: latestActualMonth > 0 ? months[latestActualMonth - 1].endBalances : { ...baseBalances },
+        yearEndAsset: months[11].endAsset,
+        yearEndBalances: months[11].endBalances
       };
     }
 
@@ -1729,7 +1913,7 @@ window.FIREBASE_CONFIG = ${JSON.stringify(fbConfigObj, null, 2)};
       changeEl.className = 'text-[20px] md:text-[22px] font-extrabold tracking-tight tabular ' +
         (refMonth.net > 0 ? 'text-emerald-600' : refMonth.net < 0 ? 'text-rose-600' : 'text-slate-900');
       document.getElementById('kpi-mom-rate').textContent =
-        `전월 대비 ${refMonth.momRate >= 0 ? '+' : ''}${refMonth.momRate.toFixed(1)}%`;
+        `현금 ${formatSignedWon(refMonth.cashDelta)} · 적립 +${formatWon(refMonth.assetSavingsTotal)}`;
 
       document.getElementById('kpi-year-end-asset').textContent = formatWon(summary.yearEndAsset);
       document.getElementById('kpi-year-end-diff').textContent =
@@ -1737,10 +1921,11 @@ window.FIREBASE_CONFIG = ${JSON.stringify(fbConfigObj, null, 2)};
 
       document.getElementById('kpi-base-asset').textContent = formatWon(summary.baseTotal);
       document.getElementById('kpi-base-count').textContent = `${state.baseAssets.length}개 항목`;
-      document.getElementById('kpi-fixed-summary').textContent = `월 고정지출 ${formatWon(summary.fixedTotal)}`;
+      document.getElementById('kpi-fixed-summary').textContent =
+        `월 적립 ${formatCompactMan(summary.fixedAssetTotal)} · 소비고정 ${formatCompactMan(summary.fixedGeneralTotal)}`;
 
       renderTrendChart(summary);
-      renderBaseAssetChart(summary.baseTotal);
+      renderBaseAssetChart(summary);
 
       const tbody = document.getElementById('monthly-detail-tbody');
       let rowsHtml = '';
@@ -1749,12 +1934,15 @@ window.FIREBASE_CONFIG = ${JSON.stringify(fbConfigObj, null, 2)};
           ? '<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold bg-blue-50 text-blue-600">실제</span>'
           : '<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 text-slate-500">예상</span>';
         const netColor = row.net > 0 ? 'text-emerald-600' : row.net < 0 ? 'text-rose-600' : 'text-slate-600';
+        const cashColor = row.cashDelta > 0 ? 'text-emerald-600' : row.cashDelta < 0 ? 'text-rose-600' : 'text-slate-600';
         rowsHtml += `
           <tr data-jump-month="${row.month}" class="hover:bg-blue-50/40 active:bg-blue-50 cursor-pointer transition">
             <td class="py-3 px-4 font-bold text-slate-900 whitespace-nowrap">${row.month}월</td>
             <td class="py-3 px-3 whitespace-nowrap">${badge}</td>
             <td class="py-3 px-3 text-right tabular text-slate-700 whitespace-nowrap">${formatWon(row.income)}</td>
-            <td class="py-3 px-3 text-right tabular text-slate-700 whitespace-nowrap">${formatWon(row.expense)}</td>
+            <td class="py-3 px-3 text-right tabular text-rose-600 whitespace-nowrap">${formatWon(row.consumptionExpense)}</td>
+            <td class="py-3 px-3 text-right tabular text-blue-600 font-semibold whitespace-nowrap">+${formatWon(row.assetSavingsTotal)}</td>
+            <td class="py-3 px-3 text-right tabular font-semibold ${cashColor} whitespace-nowrap">${formatSignedWon(row.cashDelta)}</td>
             <td class="py-3 px-3 text-right tabular font-bold ${netColor} whitespace-nowrap">${formatSignedWon(row.net)}</td>
             <td class="py-3 px-4 text-right tabular font-extrabold text-slate-900 whitespace-nowrap">${formatWon(row.endAsset)}</td>
           </tr>
@@ -1769,6 +1957,54 @@ window.FIREBASE_CONFIG = ${JSON.stringify(fbConfigObj, null, 2)};
           switchTab('ledger');
         });
       });
+
+      const thead = document.getElementById('monthly-asset-matrix-thead');
+      const mBody = document.getElementById('monthly-asset-matrix-tbody');
+      if (thead && mBody) {
+        thead.innerHTML = `
+          <tr class="bg-slate-50/80 text-[11px] font-semibold text-slate-500 border-b border-slate-100">
+            <th class="py-2.5 px-3 whitespace-nowrap sticky left-0 bg-slate-50/95 z-10">월</th>
+            <th class="py-2.5 px-2 whitespace-nowrap">구분</th>
+            ${state.baseAssets.map((a) => `<th class="py-2.5 px-2.5 text-right whitespace-nowrap">${escapeHtml(a.name)}${summary.cashAsset && a.id === summary.cashAsset.id ? ' <span class="text-blue-600">(순증감)</span>' : ''}</th>`).join('')}
+            <th class="py-2.5 px-3 text-right whitespace-nowrap">합계</th>
+          </tr>
+        `;
+        const initRow = `
+          <tr class="bg-slate-50/50 text-slate-600 font-semibold">
+            <td class="py-2.5 px-3 whitespace-nowrap sticky left-0 bg-slate-50/95 z-10">초기</td>
+            <td class="py-2.5 px-2 whitespace-nowrap"><span class="px-1.5 py-0.5 rounded bg-slate-200/70 text-[10px]">기초</span></td>
+            ${state.baseAssets.map((a) => {
+              const v = summary.baseBalances[a.id] || 0;
+              return `<td class="py-2.5 px-2.5 text-right tabular whitespace-nowrap" title="${formatWon(v)}">${formatCompactMan(v)}</td>`;
+            }).join('')}
+            <td class="py-2.5 px-3 text-right tabular font-bold text-slate-900 whitespace-nowrap" title="${formatWon(summary.baseTotal)}">${formatCompactMan(summary.baseTotal)}</td>
+          </tr>
+        `;
+        const monthRows = summary.months.map((row) => `
+          <tr data-jump-month="${row.month}" class="hover:bg-blue-50/40 cursor-pointer transition group">
+            <td class="py-2.5 px-3 font-bold text-slate-900 whitespace-nowrap sticky left-0 bg-white group-hover:bg-blue-50/40 z-10">${row.month}월</td>
+            <td class="py-2.5 px-2 whitespace-nowrap">${row.isActual ? '<span class="px-1.5 py-0.5 rounded bg-blue-50 text-blue-600 text-[10px] font-bold">실제</span>' : '<span class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-500 text-[10px] font-bold">예상</span>'}</td>
+            ${state.baseAssets.map((a) => {
+              const v = row.endBalances[a.id] || 0;
+              const isCash = summary.cashAsset && a.id === summary.cashAsset.id;
+              const delta = isCash ? row.cashDelta : (row.assetTransfers[a.id] || 0);
+              const deltaHtml = delta !== 0
+                ? `<span class="block text-[10px] font-semibold ${delta > 0 ? 'text-emerald-600' : 'text-rose-500'}">(${delta > 0 ? '+' : ''}${formatCompactMan(delta)})</span>`
+                : '';
+              return `<td class="py-2 px-2.5 text-right tabular whitespace-nowrap align-top ${v < 0 ? 'text-rose-600 font-bold' : 'text-slate-700'}" title="${escapeHtml(a.name)} ${formatWon(v)} (월 변동 ${formatSignedWon(delta)})">${formatCompactMan(v)}${deltaHtml}</td>`;
+            }).join('')}
+            <td class="py-2 px-3 text-right tabular font-extrabold text-slate-900 whitespace-nowrap align-top" title="${formatWon(row.endAsset)}">${formatCompactMan(row.endAsset)}<span class="block text-[10px] font-semibold ${row.net >= 0 ? 'text-emerald-600' : 'text-rose-500'}">(${row.net > 0 ? '+' : ''}${formatCompactMan(row.net)})</span></td>
+          </tr>
+        `).join('');
+        mBody.innerHTML = initRow + monthRows;
+        mBody.querySelectorAll('tr[data-jump-month]').forEach((tr) => {
+          tr.addEventListener('click', () => {
+            state.selectedMonth = Number(tr.dataset.jumpMonth);
+            persistLocalState();
+            switchTab('ledger');
+          });
+        });
+      }
     }
 
     function renderTrendChart(summary) {
@@ -1853,6 +2089,16 @@ window.FIREBASE_CONFIG = ${JSON.stringify(fbConfigObj, null, 2)};
                     return ` ${ctx.dataset.label}: ${formatSignedWon(val)}`;
                   }
                   return ` ${ctx.dataset.label}: ${formatWon(val)}`;
+                },
+                afterBody: (items) => {
+                  if (!items || !items.length) return [];
+                  const row = summary.months[items[0].dataIndex];
+                  if (!row) return [];
+                  return [
+                    '──────────────',
+                    ` 자산 적립: +${formatWon(row.assetSavingsTotal)}`,
+                    ` 현금 변동: ${formatSignedWon(row.cashDelta)}`
+                  ];
                 }
               }
             }
@@ -1887,17 +2133,30 @@ window.FIREBASE_CONFIG = ${JSON.stringify(fbConfigObj, null, 2)};
       });
     }
 
-    function renderBaseAssetChart(total) {
+    function renderBaseAssetChart(summary) {
       if (typeof Chart === 'undefined') return;
       const canvas = document.getElementById('base-asset-chart');
       if (!canvas) return;
       const ctx = canvas.getContext('2d');
       if (baseChart) baseChart.destroy();
 
-      const validItems = state.baseAssets.filter((a) => Number(a.amount) > 0);
-      const labels = validItems.length ? validItems.map((a) => a.name) : ['항목 없음'];
-      const data = validItems.length ? validItems.map((a) => Number(a.amount)) : [1];
-      const colors = validItems.length ? validItems.map((a, i) => a.color || ASSET_COLORS[i % ASSET_COLORS.length]) : ['#E2E8F0'];
+      let balances = summary.baseBalances;
+      let subtitle = '초기 기초 자산 기준';
+      if (assetChartMode === 'current') {
+        balances = summary.currentBalances;
+        subtitle = summary.latestActualMonth > 0 ? `${summary.latestActualMonth}월 실제 반영 잔액` : '초기 기초 자산 기준';
+      } else if (assetChartMode === 'yearEnd') {
+        balances = summary.yearEndBalances;
+        subtitle = '12월 말 예상 잔액 기준';
+      }
+      const subEl = document.getElementById('base-chart-subtitle');
+      if (subEl) subEl.textContent = subtitle;
+
+      const positiveItems = state.baseAssets.filter((a) => (Number(balances[a.id]) || 0) > 0);
+      const chartTotal = positiveItems.reduce((s, a) => s + (Number(balances[a.id]) || 0), 0);
+      const labels = positiveItems.length ? positiveItems.map((a) => a.name) : ['항목 없음'];
+      const data = positiveItems.length ? positiveItems.map((a) => Number(balances[a.id]) || 0) : [1];
+      const colors = positiveItems.length ? positiveItems.map((a, i) => a.color || ASSET_COLORS[i % ASSET_COLORS.length]) : ['#E2E8F0'];
 
       baseChart = new Chart(ctx, {
         type: 'doughnut',
@@ -1917,11 +2176,11 @@ window.FIREBASE_CONFIG = ${JSON.stringify(fbConfigObj, null, 2)};
           plugins: {
             legend: { display: false },
             tooltip: {
-              enabled: validItems.length > 0,
+              enabled: positiveItems.length > 0,
               callbacks: {
-                label: (ctx) => {
-                  const pct = total > 0 ? ((ctx.parsed / total) * 100).toFixed(1) : '0.0';
-                  return ` ${ctx.label}: ${formatWon(ctx.parsed)} (${pct}%)`;
+                label: (c) => {
+                  const pct = chartTotal > 0 ? ((c.parsed / chartTotal) * 100).toFixed(1) : '0.0';
+                  return ` ${c.label}: ${formatWon(c.parsed)} (${pct}%)`;
                 }
               }
             }
@@ -1936,9 +2195,14 @@ window.FIREBASE_CONFIG = ${JSON.stringify(fbConfigObj, null, 2)};
       }
 
       legendEl.innerHTML = state.baseAssets.map((item, i) => {
-        const amt = Number(item.amount) || 0;
-        const pct = total > 0 ? ((amt / total) * 100).toFixed(1) : '0.0';
+        const amt = Number(balances[item.id]) || 0;
+        const baseAmt = Number(summary.baseBalances[item.id]) || 0;
+        const diff = amt - baseAmt;
+        const pct = chartTotal > 0 && amt > 0 ? ((amt / chartTotal) * 100).toFixed(1) : '0.0';
         const color = item.color || ASSET_COLORS[i % ASSET_COLORS.length];
+        const diffBadge = assetChartMode !== 'base' && diff !== 0
+          ? `<span class="${diff > 0 ? 'text-emerald-600' : 'text-rose-600'} font-semibold"> (${diff > 0 ? '+' : ''}${formatCompactMan(diff)})</span>`
+          : '';
         return `
           <div class="flex items-center justify-between text-xs py-0.5">
             <span class="flex items-center gap-2 min-w-0">
@@ -1946,7 +2210,7 @@ window.FIREBASE_CONFIG = ${JSON.stringify(fbConfigObj, null, 2)};
               <span class="font-semibold text-slate-700 truncate">${escapeHtml(item.name)}</span>
             </span>
             <span class="tabular text-slate-500 shrink-0 ml-2">
-              <strong class="text-slate-900 font-bold">${formatCompactMan(amt)}원</strong> (${pct}%)
+              <strong class="${amt < 0 ? 'text-rose-600' : 'text-slate-900'} font-bold">${formatCompactMan(amt)}원</strong> (${pct}%)${diffBadge}
             </span>
           </div>
         `;
@@ -1976,12 +2240,14 @@ window.FIREBASE_CONFIG = ${JSON.stringify(fbConfigObj, null, 2)};
       }
 
       document.getElementById('ledger-sum-income').textContent = formatWon(mInfo.income);
-      document.getElementById('ledger-sum-expense').textContent = formatWon(mInfo.expense);
+      document.getElementById('ledger-sum-expense').textContent = formatWon(mInfo.consumptionExpense);
+      document.getElementById('ledger-sum-savings').textContent = formatWon(mInfo.assetSavingsTotal);
       const netEl = document.getElementById('ledger-sum-net');
-      netEl.textContent = formatSignedWon(mInfo.net);
-      netEl.className = 'text-[17px] md:text-[18px] font-extrabold tabular mt-0.5 ' +
-        (mInfo.net > 0 ? 'text-emerald-600' : mInfo.net < 0 ? 'text-rose-600' : 'text-slate-900');
+      netEl.textContent = formatSignedWon(mInfo.cashDelta);
+      netEl.className = 'text-[17px] font-extrabold tabular mt-0.5 ' +
+        (mInfo.cashDelta > 0 ? 'text-emerald-600' : mInfo.cashDelta < 0 ? 'text-rose-600' : 'text-slate-900');
       document.getElementById('ledger-end-asset').textContent = formatWon(mInfo.endAsset);
+      document.getElementById('ledger-total-net-note').textContent = `총 순증감 ${formatSignedWon(mInfo.net)}`;
 
       const dayInput = document.getElementById('tx-day');
       if (!dayInput.value) {
@@ -1992,7 +2258,13 @@ window.FIREBASE_CONFIG = ${JSON.stringify(fbConfigObj, null, 2)};
       syncTxCategoryOptions();
 
       const filtered = txs
-        .filter((tx) => currentTxFilter === 'all' || tx.type === currentTxFilter)
+        .filter((tx) => {
+          if (currentTxFilter === 'all') return true;
+          if (currentTxFilter === 'income') return tx.type === 'income';
+          const linked = tx.type === 'expense' ? resolveLinkedAssetForTx(tx) : null;
+          if (currentTxFilter === 'transfer') return tx.type === 'expense' && !!linked;
+          return tx.type === 'expense' && !linked;
+        })
         .sort((a, b) => (Number(b.day) || 1) - (Number(a.day) || 1));
 
       document.getElementById('tx-count-label').textContent = `${filtered.length}건`;
@@ -2008,20 +2280,33 @@ window.FIREBASE_CONFIG = ${JSON.stringify(fbConfigObj, null, 2)};
       } else {
         listEl.innerHTML = filtered.map((tx) => {
           const isInc = tx.type === 'income';
+          const linked = !isInc ? resolveLinkedAssetForTx(tx) : null;
+          const badgeCls = isInc
+            ? 'bg-emerald-50 text-emerald-600'
+            : linked ? 'bg-blue-50 text-blue-600' : 'bg-rose-50 text-rose-600';
+          const amtCls = isInc
+            ? 'text-emerald-600'
+            : linked ? 'text-blue-600' : 'text-rose-600';
+          const subLabel = isInc
+            ? `${escapeHtml(tx.category)} · 수입`
+            : linked ? `${escapeHtml(linked.name)} 자산적립` : `${escapeHtml(tx.category)} · 소비지출`;
           return `
             <div class="py-3 flex items-center justify-between gap-3">
               <div class="flex items-center gap-3 min-w-0">
-                <div class="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 text-[11px] font-extrabold ${isInc ? 'bg-emerald-50 text-emerald-600' : 'bg-rose-50 text-rose-600'}">
+                <div class="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 text-[11px] font-extrabold ${badgeCls}">
                   ${Number(tx.day) || 1}일
                 </div>
                 <div class="min-w-0">
-                  <p class="text-[14px] font-bold text-slate-900 truncate">${escapeHtml(tx.memo || tx.category)}</p>
-                  <p class="text-[11px] font-medium text-slate-500">${escapeHtml(tx.category)} · ${isInc ? '수입' : '지출'}</p>
+                  <div class="flex items-center gap-1.5 min-w-0">
+                    <p class="text-[14px] font-bold text-slate-900 truncate">${escapeHtml(tx.memo || tx.category)}</p>
+                    ${linked ? `<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-blue-100 text-blue-700 shrink-0">${escapeHtml(linked.name)}↑</span>` : ''}
+                  </div>
+                  <p class="text-[11px] font-medium text-slate-500">${subLabel}</p>
                 </div>
               </div>
               <div class="flex items-center gap-2 shrink-0">
-                <span class="text-[14px] font-extrabold tabular ${isInc ? 'text-emerald-600' : 'text-rose-600'}">
-                  ${isInc ? '+' : '-'}${formatWon(tx.amount)}
+                <span class="text-[14px] font-extrabold tabular ${amtCls}">
+                  ${isInc ? '+' : (linked ? '→ ' : '-')}${formatWon(tx.amount)}
                 </span>
                 <button data-del-tx="${tx.id}" class="p-1.5 text-slate-300 hover:text-rose-500 rounded-lg transition" aria-label="내역 삭제">
                   <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M18 6L6 18M6 6l12 12"/></svg>
@@ -2046,12 +2331,39 @@ window.FIREBASE_CONFIG = ${JSON.stringify(fbConfigObj, null, 2)};
       renderLedgerChart(txs);
     }
 
+    function updateTxAssetLinkHint() {
+      const hint = document.getElementById('tx-asset-link-hint');
+      const sel = document.getElementById('tx-category');
+      if (!hint || !sel) return;
+      if (currentTxType === 'expense' && sel.value.startsWith('asset:')) {
+        const asset = state.baseAssets.find((a) => a.id === sel.value.slice(6));
+        if (asset) {
+          hint.textContent = `'${asset.name}' 기초 자산이 증가하고, 현금에서는 해당 금액만큼 차감됩니다.`;
+          hint.classList.remove('hidden');
+          return;
+        }
+      }
+      hint.classList.add('hidden');
+    }
+
     function syncTxCategoryOptions() {
       const sel = document.getElementById('tx-category');
-      const cats = currentTxType === 'income' ? INCOME_CATEGORIES : EXPENSE_CATEGORIES;
       const prev = sel.value;
-      sel.innerHTML = cats.map((c) => `<option value="${c}">${c}</option>`).join('');
-      if (cats.includes(prev)) sel.value = prev;
+      if (currentTxType === 'income') {
+        sel.innerHTML = INCOME_CATEGORIES.map((c) => `<option value="${c}">${c}</option>`).join('');
+      } else {
+        const linkable = getLinkableAssets();
+        sel.innerHTML =
+          `<optgroup label="자산 적립 / 이체 (기초 자산↑)">` +
+          linkable.map((a) => `<option value="asset:${a.id}">${escapeHtml(a.name)} (적립)</option>`).join('') +
+          `</optgroup>` +
+          `<optgroup label="일반 소비 지출">` +
+          EXPENSE_CATEGORIES.map((c) => `<option value="${c}">${c}</option>`).join('') +
+          `</optgroup>`;
+      }
+      if (Array.from(sel.options).some((o) => o.value === prev)) sel.value = prev;
+      else if (currentTxType === 'expense') sel.value = EXPENSE_CATEGORIES[0];
+      updateTxAssetLinkHint();
     }
 
     function renderLedgerChart(txs) {
@@ -2064,7 +2376,7 @@ window.FIREBASE_CONFIG = ${JSON.stringify(fbConfigObj, null, 2)};
 
       const sums = {};
       for (const tx of txs) {
-        if (tx.type !== 'expense') continue;
+        if (tx.type !== 'expense' || resolveLinkedAssetForTx(tx)) continue;
         sums[tx.category] = (sums[tx.category] || 0) + (Number(tx.amount) || 0);
       }
       const entries = Object.entries(sums).sort((a, b) => b[1] - a[1]);
@@ -2118,18 +2430,53 @@ window.FIREBASE_CONFIG = ${JSON.stringify(fbConfigObj, null, 2)};
 
       const yd = ensureYear(state.currentYear);
 
+      const settingsSummary = calculateYearSummary(state.currentYear);
+      const cashAsset = settingsSummary.cashAsset;
       const baseTotal = getBaseAssetTotal();
       document.getElementById('settings-total-base').textContent = formatWon(baseTotal);
 
+      const cashSel = document.getElementById('cash-asset-select');
+      if (cashSel) {
+        cashSel.innerHTML = state.baseAssets.map((a) =>
+          `<option value="${a.id}" ${cashAsset && a.id === cashAsset.id ? 'selected' : ''}>${escapeHtml(a.name)}</option>`
+        ).join('');
+        cashSel.onchange = () => {
+          state.cashAssetId = cashSel.value;
+          saveState();
+          renderSettings();
+          showToast('월 순증감(현금 변동) 반영 카테고리를 변경했습니다.');
+        };
+      }
+
+      const basisLabel = settingsSummary.latestActualMonth > 0
+        ? `${settingsSummary.latestActualMonth}월 반영`
+        : '초기';
+
       const baseListEl = document.getElementById('base-asset-list');
+      const getSubInfoHtml = (sumObj, item) => {
+        const isCash = sumObj.cashAsset && item.id === sumObj.cashAsset.id;
+        const monthlyAdd = sumObj.fixedByAssetId[item.id] || 0;
+        const currentVal = sumObj.currentBalances[item.id] ?? (Number(item.amount) || 0);
+        const bLbl = sumObj.latestActualMonth > 0 ? `${sumObj.latestActualMonth}월 반영` : '초기';
+        if (isCash) {
+          return `<span class="text-blue-600 font-semibold">현금 순증감 자동 반영 · ${bLbl} ${formatWon(currentVal)}</span>`;
+        }
+        if (monthlyAdd > 0) {
+          return `<span class="text-emerald-600 font-semibold">월 +${formatWon(monthlyAdd)} 자동적립 · ${bLbl} ${formatWon(currentVal)}</span>`;
+        }
+        return `<span class="text-slate-400">연결된 고정지출 없음 · ${bLbl} ${formatWon(currentVal)}</span>`;
+      };
+
       baseListEl.innerHTML = state.baseAssets.map((item, idx) => {
         const color = item.color || ASSET_COLORS[idx % ASSET_COLORS.length];
+        const isCash = cashAsset && item.id === cashAsset.id;
         return `
-          <div class="border border-slate-200 rounded-2xl p-3 bg-white flex flex-col gap-2">
+          <div class="border ${isCash ? 'border-blue-200 bg-blue-50/20' : 'border-slate-200 bg-white'} rounded-2xl p-3 flex flex-col gap-2">
             <div class="flex items-center justify-between gap-2">
               <div class="flex items-center gap-2 min-w-0 flex-1">
                 <span class="w-3 h-3 rounded-full shrink-0" style="background:${color}"></span>
                 <input data-ba-name="${item.id}" type="text" value="${escapeHtml(item.name)}" class="text-sm font-bold text-slate-800 bg-transparent outline-none focus:bg-slate-50 rounded px-1 min-w-0 flex-1" />
+                ${isCash ? '<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-blue-100 text-blue-700 shrink-0">현금반영</span>' : ''}
               </div>
               <button data-ba-del="${item.id}" class="text-slate-300 hover:text-rose-500 p-1 transition shrink-0" aria-label="${escapeHtml(item.name)} 삭제">
                 <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M18 6L6 18M6 6l12 12"/></svg>
@@ -2139,6 +2486,7 @@ window.FIREBASE_CONFIG = ${JSON.stringify(fbConfigObj, null, 2)};
               <input data-ba-amt="${item.id}" type="number" inputmode="numeric" min="0" step="10000" value="${Number(item.amount) || 0}" class="w-full pr-7 pl-3 py-2 rounded-xl bg-slate-50 border border-slate-200/80 focus:border-blue-500 focus:bg-white text-sm font-bold tabular text-right outline-none" />
               <span class="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-slate-400 font-semibold">원</span>
             </div>
+            <p data-ba-sub="${item.id}" class="text-[11px] tabular leading-tight">${getSubInfoHtml(settingsSummary, item)}</p>
           </div>
         `;
       }).join('');
@@ -2150,7 +2498,12 @@ window.FIREBASE_CONFIG = ${JSON.stringify(fbConfigObj, null, 2)};
           item.amount = Math.max(0, Number(input.value) || 0);
           saveState();
           document.getElementById('settings-total-base').textContent = formatWon(getBaseAssetTotal());
-          showToast(`'${item.name}' 금액이 반영되었습니다.`);
+          const updatedSum = calculateYearSummary(state.currentYear);
+          state.baseAssets.forEach((ba) => {
+            const subEl = baseListEl.querySelector(`[data-ba-sub="${ba.id}"]`);
+            if (subEl) subEl.innerHTML = getSubInfoHtml(updatedSum, ba);
+          });
+          showToast(`'${item.name}' 초기 금액이 반영되었습니다.`);
         });
       });
 
@@ -2161,7 +2514,11 @@ window.FIREBASE_CONFIG = ${JSON.stringify(fbConfigObj, null, 2)};
           const next = input.value.trim();
           if (next) {
             item.name = next;
+            state.fixedExpenses.forEach((fx) => {
+              if (fx.linkedAssetId === item.id) fx.category = next;
+            });
             saveState();
+            renderSettings();
           } else {
             input.value = item.name;
           }
@@ -2174,8 +2531,28 @@ window.FIREBASE_CONFIG = ${JSON.stringify(fbConfigObj, null, 2)};
             showToast('최소 1개 이상의 기초 자산 항목이 필요합니다.');
             return;
           }
-          const target = state.baseAssets.find((a) => a.id === btn.dataset.baDel);
-          state.baseAssets = state.baseAssets.filter((a) => a.id !== btn.dataset.baDel);
+          const delId = btn.dataset.baDel;
+          const target = state.baseAssets.find((a) => a.id === delId);
+          state.baseAssets = state.baseAssets.filter((a) => a.id !== delId);
+          state.fixedExpenses = state.fixedExpenses.map((fx) => {
+            if (fx.linkedAssetId === delId) {
+              const restoredCat = fx.prevCategory || '기타지출';
+              const copy = { ...fx, linkedAssetId: null, category: restoredCat };
+              delete copy.prevCategory;
+              return copy;
+            }
+            return fx;
+          });
+          Object.values(state.years || {}).forEach((y) => {
+            if (!y || !y.transactions) return;
+            Object.values(y.transactions).forEach((list) => {
+              if (!Array.isArray(list)) return;
+              list.forEach((t) => {
+                if (t && t.linkedAssetId === delId) t.linkedAssetId = null;
+              });
+            });
+          });
+          if (state.cashAssetId === delId) state.cashAssetId = null;
           saveState();
           renderSettings();
           if (target) showToast(`'${target.name}' 항목이 삭제되었습니다.`);
@@ -2213,27 +2590,105 @@ window.FIREBASE_CONFIG = ${JSON.stringify(fbConfigObj, null, 2)};
         });
       });
 
-      const fixedTotal = getFixedExpenseTotal();
-      document.getElementById('total-fixed-expense').textContent = formatWon(fixedTotal);
+      const fixedBreak = getFixedExpenseBreakdown();
+      document.getElementById('total-fixed-asset').textContent = formatWon(fixedBreak.assetTotal);
+      document.getElementById('total-fixed-general').textContent = formatWon(fixedBreak.generalTotal);
+      document.getElementById('total-fixed-expense').textContent = formatWon(fixedBreak.total);
+
+      const linkableAssets = getLinkableAssets();
+      const generalCats = ['주거/통신', '보험/금융', '구독/문화', '교통', '식비', '쇼핑/생활', '의료/건강', '기타지출'];
+      const fixedCatSel = document.getElementById('fixed-category');
+      const prevFxCat = fixedCatSel.value;
+      fixedCatSel.innerHTML =
+        `<optgroup label="자산 적립 (기초 자산 자동 증가)">` +
+        linkableAssets.map((a) => `<option value="asset:${a.id}">${escapeHtml(a.name)} (+매월 적립)</option>`).join('') +
+        `</optgroup>` +
+        `<optgroup label="일반 고정지출 (소비성)">` +
+        generalCats.map((c) => `<option value="${c}">${c}</option>`).join('') +
+        `</optgroup>`;
+      if (Array.from(fixedCatSel.options).some((o) => o.value === prevFxCat)) {
+        fixedCatSel.value = prevFxCat;
+      } else {
+        fixedCatSel.value = '주거/통신';
+      }
 
       const fixedListEl = document.getElementById('fixed-expense-list');
       if (state.fixedExpenses.length === 0) {
         fixedListEl.innerHTML = '<p class="text-xs text-slate-400 text-center py-4">등록된 고정지출이 없습니다.</p>';
       } else {
-        fixedListEl.innerHTML = state.fixedExpenses.map((fx) => `
-          <div class="flex items-center justify-between gap-3 border border-slate-200/80 rounded-xl px-3.5 py-2.5 bg-white">
-            <div class="min-w-0">
-              <p class="text-sm font-bold text-slate-800 truncate">${escapeHtml(fx.name)}</p>
-              <p class="text-[11px] text-slate-500">${escapeHtml(fx.category)} · 매월 ${Number(fx.day) || 1}일</p>
+        fixedListEl.innerHTML = state.fixedExpenses.map((fx) => {
+          const linked = resolveLinkedAssetForFixed(fx);
+          const linkOptions =
+            `<option value="__none__" ${!linked ? 'selected' : ''}>일반 지출</option>` +
+            linkableAssets.map((a) =>
+              `<option value="asset:${a.id}" ${linked && linked.id === a.id ? 'selected' : ''}>→ ${escapeHtml(a.name)} 적립</option>`
+            ).join('');
+          return `
+            <div class="flex flex-wrap items-center justify-between gap-2.5 border ${linked ? 'border-blue-200/80 bg-blue-50/20' : 'border-slate-200/80 bg-white'} rounded-xl px-3.5 py-2.5">
+              <div class="min-w-0 flex-1">
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <p class="text-sm font-bold text-slate-800 truncate">${escapeHtml(fx.name)}</p>
+                  ${linked ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-100 text-blue-700">${escapeHtml(linked.name)} +매월 적립</span>` : ''}
+                </div>
+                <p class="text-[11px] text-slate-500 mt-0.5">${escapeHtml(fx.category)} · 매월 ${Number(fx.day) || 1}일</p>
+              </div>
+              <div class="flex flex-wrap items-center gap-2 shrink-0">
+                <select data-fx-link="${fx.id}" aria-label="${escapeHtml(fx.name)} 자산 연동" class="text-[11px] font-semibold px-2 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 outline-none">
+                  ${linkOptions}
+                </select>
+                <span class="text-sm font-extrabold tabular ${linked ? 'text-blue-600' : 'text-rose-600'}">${formatWon(fx.amount)}</span>
+                <button data-fx-del="${fx.id}" class="text-slate-300 hover:text-rose-500 p-1 transition" aria-label="${escapeHtml(fx.name)} 삭제">
+                  <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M18 6L6 18M6 6l12 12"/></svg>
+                </button>
+              </div>
             </div>
-            <div class="flex items-center gap-2 shrink-0">
-              <span class="text-sm font-extrabold text-rose-600 tabular">${formatWon(fx.amount)}</span>
-              <button data-fx-del="${fx.id}" class="text-slate-300 hover:text-rose-500 p-1 transition" aria-label="${escapeHtml(fx.name)} 삭제">
-                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M18 6L6 18M6 6l12 12"/></svg>
-              </button>
-            </div>
-          </div>
-        `).join('');
+          `;
+        }).join('');
+
+        fixedListEl.querySelectorAll('select[data-fx-link]').forEach((sel) => {
+          sel.addEventListener('change', () => {
+            const fx = state.fixedExpenses.find((f) => f.id === sel.dataset.fxLink);
+            if (!fx) return;
+            const prevLinked = resolveLinkedAssetForFixed(fx);
+            let nextAsset = null;
+            if (sel.value.startsWith('asset:')) {
+              nextAsset = state.baseAssets.find((a) => a.id === sel.value.slice(6)) || null;
+              if (nextAsset) {
+                if (!prevLinked && !fx.prevCategory) fx.prevCategory = fx.category;
+                fx.linkedAssetId = nextAsset.id;
+                fx.category = nextAsset.name;
+              } else {
+                fx.linkedAssetId = null;
+              }
+            } else {
+              fx.linkedAssetId = null;
+              if (fx.prevCategory) {
+                fx.category = fx.prevCategory;
+                delete fx.prevCategory;
+              } else if (state.baseAssets.some((a) => a.name === fx.category)) {
+                fx.category = '기타지출';
+              }
+            }
+            // Keep previously bulk-applied transactions linked to this fixed item consistent
+            Object.values(state.years || {}).forEach((y) => {
+              if (!y || !y.transactions) return;
+              Object.values(y.transactions).forEach((list) => {
+                if (!Array.isArray(list)) return;
+                list.forEach((t) => {
+                  if (t && t.fromFixedId === fx.id) {
+                    t.linkedAssetId = fx.linkedAssetId;
+                    t.category = fx.category;
+                  }
+                });
+              });
+            });
+            saveState();
+            renderSettings();
+            showToast(nextAsset
+              ? `'${fx.name}'을(를) '${nextAsset.name}' 적립 항목으로 연결했습니다.`
+              : `'${fx.name}'을(를) 일반 소비 고정지출로 전환했습니다.`);
+          });
+        });
 
         fixedListEl.querySelectorAll('button[data-fx-del]').forEach((btn) => {
           btn.addEventListener('click', () => {
@@ -2254,6 +2709,21 @@ window.FIREBASE_CONFIG = ${JSON.stringify(fbConfigObj, null, 2)};
     document.querySelectorAll('[data-goto-settings="true"]').forEach((btn) => {
       btn.addEventListener('click', () => switchTab('settings'));
     });
+
+    document.querySelectorAll('.asset-mode-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        assetChartMode = btn.dataset.assetMode;
+        document.querySelectorAll('.asset-mode-btn').forEach((b) => {
+          const active = b.dataset.assetMode === assetChartMode;
+          b.className = active
+            ? 'asset-mode-btn py-1.5 rounded-lg bg-white text-slate-900 shadow-sm'
+            : 'asset-mode-btn py-1.5 rounded-lg text-slate-500';
+        });
+        renderDashboard();
+      });
+    });
+
+    document.getElementById('tx-category').addEventListener('change', updateTxAssetLinkHint);
 
     document.getElementById('header-sync-btn').addEventListener('click', () => {
       switchTab('settings', 'cloud-sync-card');
@@ -2563,20 +3033,32 @@ window.FIREBASE_CONFIG = ${JSON.stringify(fbConfigObj, null, 2)};
       const yd = ensureYear(state.currentYear);
       const m = state.selectedMonth;
       if (!Array.isArray(yd.transactions[m])) yd.transactions[m] = [];
+      let linkedAssetId = null;
+      let finalCategory = category;
+      if (currentTxType === 'expense' && category.startsWith('asset:')) {
+        const asset = state.baseAssets.find((a) => a.id === category.slice(6));
+        if (asset) {
+          linkedAssetId = asset.id;
+          finalCategory = asset.name;
+        }
+      }
       yd.transactions[m].push({
         id: createId('tx'),
         type: currentTxType,
-        category,
+        category: finalCategory,
         amount: Math.round(amount),
         day,
-        memo: memo || category
+        memo: memo || finalCategory,
+        linkedAssetId
       });
       saveState();
 
       document.getElementById('tx-amount').value = '';
       document.getElementById('tx-memo').value = '';
       renderLedger();
-      showToast(`${m}월 가계부에 ${currentTxType === 'income' ? '수입' : '지출'}이 추가되었습니다.`);
+      showToast(linkedAssetId
+        ? `${m}월 가계부에 '${finalCategory}' 적립을 추가했습니다.`
+        : `${m}월 가계부에 ${currentTxType === 'income' ? '수입' : '지출'}이 추가되었습니다.`);
     });
 
     document.getElementById('apply-salary-btn').addEventListener('click', () => {
@@ -2617,15 +3099,18 @@ window.FIREBASE_CONFIG = ${JSON.stringify(fbConfigObj, null, 2)};
 
       let added = 0;
       for (const fx of state.fixedExpenses) {
-        const exists = yd.transactions[m].some((t) => t.type === 'expense' && t.memo === fx.name);
+        const exists = yd.transactions[m].some((t) => t.type === 'expense' && (t.fromFixedId === fx.id || t.memo === fx.name));
         if (!exists) {
+          const linked = resolveLinkedAssetForFixed(fx);
           yd.transactions[m].push({
             id: createId('tx'),
             type: 'expense',
-            category: fx.category || '기타지출',
+            category: linked ? linked.name : (fx.category || '기타지출'),
             amount: Number(fx.amount) || 0,
             day: Number(fx.day) || 25,
-            memo: fx.name
+            memo: fx.name,
+            linkedAssetId: linked ? linked.id : null,
+            fromFixedId: fx.id
           });
           added++;
         }
@@ -2674,26 +3159,64 @@ window.FIREBASE_CONFIG = ${JSON.stringify(fbConfigObj, null, 2)};
       showToast('월 예상 변동지출 예산이 저장되었습니다.');
     });
 
+    document.getElementById('fixed-category').addEventListener('change', () => {
+      fixedCategoryManuallyChanged = true;
+      document.getElementById('fixed-auto-match-hint').classList.add('hidden');
+    });
+
+    document.getElementById('fixed-name').addEventListener('input', (e) => {
+      const hint = document.getElementById('fixed-auto-match-hint');
+      if (fixedCategoryManuallyChanged) return;
+      const rawName = e.target.value.trim();
+      if (!rawName) {
+        hint.classList.add('hidden');
+        document.getElementById('fixed-category').value = '주거/통신';
+        return;
+      }
+      const matched = autoMatchBaseAssetByText(rawName);
+      if (matched) {
+        document.getElementById('fixed-category').value = `asset:${matched.id}`;
+        hint.textContent = `기초 자산 '${matched.name}' 카테고리가 자동 연결되었습니다. 매월 해당 자산이 증가합니다.`;
+        hint.classList.remove('hidden');
+      } else {
+        hint.classList.add('hidden');
+      }
+    });
+
     document.getElementById('add-fixed-form').addEventListener('submit', (e) => {
       e.preventDefault();
       const name = document.getElementById('fixed-name').value.trim();
       const amount = Math.max(1, Number(document.getElementById('fixed-amount').value) || 0);
-      const category = document.getElementById('fixed-category').value;
+      const rawCat = document.getElementById('fixed-category').value;
       const day = Math.min(31, Math.max(1, Number(document.getElementById('fixed-day').value) || 25));
       if (!name || amount <= 0) return;
+
+      let linkedAssetId = null;
+      let category = rawCat;
+      if (rawCat.startsWith('asset:')) {
+        const asset = state.baseAssets.find((a) => a.id === rawCat.slice(6));
+        if (asset) {
+          linkedAssetId = asset.id;
+          category = asset.name;
+        }
+      }
 
       state.fixedExpenses.push({
         id: createId('fx'),
         name,
         amount: Math.round(amount),
         category,
-        day
+        day,
+        linkedAssetId
       });
       saveState();
       document.getElementById('fixed-name').value = '';
       document.getElementById('fixed-amount').value = '';
+      document.getElementById('fixed-category').value = '주거/통신';
+      document.getElementById('fixed-auto-match-hint').classList.add('hidden');
+      fixedCategoryManuallyChanged = false;
       renderSettings();
-      showToast(`고정지출 '${name}'이(가) 추가되었습니다.`);
+      showToast(linkedAssetId ? `'${name}' 추가 완료 (매월 '${category}' 자산에 자동 적립)` : `고정지출 '${name}'이(가) 추가되었습니다.`);
     });
 
     document.getElementById('import-json-input').addEventListener('change', (e) => {
