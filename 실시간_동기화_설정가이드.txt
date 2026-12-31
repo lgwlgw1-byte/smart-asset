@@ -1,5 +1,11 @@
-스마트 자산관리 PWA (v3) — 고정지출·기초자산 자동 연동 + 실시간 동기화 가이드
+스마트 자산관리 PWA (v4) — 고정지출·기초자산 자동 연동 + 실시간 동기화 가이드
 ==========================================================================
+
+[v4 수정 내용]
+- 고정지출 금액(#fixed-amount) 및 가계부 거래 금액(#tx-amount) 입력창의 min="1" → min="0" 변경
+  (step="100"과 min="1" 충돌로 700000 등 100원 단위 금액 입력 시 발생하던 699901/700001 오류 수정)
+- 고정지출 추가 시 0원 입력이 1원으로 자동 보정되던 동작을 방지('올바른 금액을 입력해 주세요.' 안내)
+- 서비스 워커 캐시 버전 갱신 (smart-asset-pwa-v3 → smart-asset-pwa-v4)
 
 [v3 주요 개선 내용]
 1. 고정지출 ↔ 기초 자산 자동 연동
@@ -20,11 +26,11 @@
 - 이미 GitHub Pages / Netlify 등에 본인 firebase-config.js를 올려 사용 중인 경우:
   반드시 **index.html** 과 **sw.js** 두 파일만 덮어쓰세요! (firebase-config.js 는 그대로 유지)
 - 업데이트 전 앱 [설정 → 백업 파일 내보내기 (JSON)]으로 데이터를 백업해 두시면 더욱 안전합니다.
-- 배포 후 브라우저에서 Ctrl+Shift+R(맥: Cmd+Shift+R)로 새로고침하면 v3가 바로 적용됩니다.
+- 배포 후 브라우저에서 Ctrl+Shift+R(맥: Cmd+Shift+R)로 새로고침하면 v4가 바로 적용됩니다.
 
 [포함 파일]
-- index.html             : 자산 관리 앱 메인 화면 (v3)
-- sw.js                  : 서비스 워커 v3 (캐시 자동 갱신 + Firebase 통신 실시간 통과)
+- index.html             : 자산 관리 앱 메인 화면 (v4)
+- sw.js                  : 서비스 워커 v4 (캐시 자동 갱신 + Firebase 통신 실시간 통과)
 - firebase-config.js     : [선택] Firebase 프로젝트 설정 사전 입력 템플릿
 - manifest.json          : 앱 이름, 아이콘, 전체화면(standalone) 설정
 - icon-192.png / icon-512.png / icon-512-maskable.png / apple-touch-icon.png : 앱 아이콘
